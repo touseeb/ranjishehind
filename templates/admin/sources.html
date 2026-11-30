@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage News Sources — Ranjish-e-Hind Admin</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#f8f8f6] text-[#121212] min-h-screen flex flex-col font-sans">
+
+  <header class="bg-[#121212] text-white px-6 py-3 flex justify-between items-center text-xs">
+    <div class="flex items-center space-x-4">
+      <span class="font-masthead text-xl font-bold">رنجشِ ہند</span>
+      <span class="text-[#888]">|</span>
+      <span class="font-semibold tracking-wider uppercase">Editorial Studio</span>
+    </div>
+    <div class="flex items-center space-x-6">
+      <a href="/admin" class="text-[#ccc] hover:text-white">Dashboard</a>
+      <a href="/admin/articles" class="text-[#ccc] hover:text-white">Article Desk</a>
+      <a href="/admin/sources" class="text-white font-semibold">Feed Sources</a>
+      <a href="/admin/clusters" class="text-[#ccc] hover:text-white">Clusters & Claims</a>
+      <a href="/" target="_blank" class="text-[#ccc] hover:text-white">Live Newspaper ↗</a>
+      <span class="text-[#666]">|</span>
+      <span class="text-[#aaa]">{{ user.email }}</span>
+      <a href="/admin/logout" class="text-red-400 hover:text-red-300 font-semibold">Logout</a>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto w-full px-6 py-8 flex-grow">
+
+    <div class="flex justify-between items-center mb-8 pb-4 border-b border-[#d5d5d0]">
+      <div>
+        <h1 class="text-2xl font-bold text-black">Trusted Ingestion Sources</h1>
+        <p class="text-xs text-[#666] mt-0.5">Manage RSS and Atom feeds monitored by the autonomous discovery engine.</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+      <!-- Sources Table (2 cols) -->
+      <div class="lg:col-span-2 bg-white border border-[#e0e0dc] rounded shadow-sm p-5">
+        <h2 class="font-bold text-sm text-black uppercase tracking-wider mb-4 pb-2 border-b border-[#eee]">
+          Configured Wire Feeds ({{ sources | length }})
+        </h2>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="border-b border-[#ddd] text-[#888] uppercase tracking-wider text-[10px]">
+                <th class="pb-2">Source</th>
+                <th class="pb-2">Feed URL</th>
+                <th class="pb-2">Type</th>
+                <th class="pb-2">Status</th>
+                <th class="pb-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[#eee]">
+              {% for s in sources %}
+              <tr>
+                <td class="py-3 font-bold text-black">{{ s.name }}</td>
+                <td class="py-3 text-[#666] max-w-xs truncate font-mono text-[11px]">{{ s.feed_url }}</td>
+                <td class="py-3 font-semibold uppercase text-[10px]">{{ s.feed_type }}</td>
+                <td class="py-3">
+                  {% if s.is_active %}
+                  <span class="bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 rounded">ACTIVE</span>
+                  {% else %}
+                  <span class="bg-gray-100 text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded">DISABLED</span>
+                  {% endif %}
+                </td>
+                <td class="py-3 text-right">
+                  <form method="post" action="/admin/sources/{{ s.id }}/toggle" class="inline">
+                    <button type="submit" class="text-xs text-[#7a1f24] font-semibold hover:underline">
+                      {% if s.is_active %}Disable{% else %}Enable{% endif %}
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Add Source Form (1 col) -->
+      <div class="bg-white border border-[#e0e0dc] rounded shadow-sm p-5">
+        <h2 class="font-bold text-sm text-black uppercase tracking-wider mb-4 pb-2 border-b border-[#eee]">
+          Add Trusted Source
+        </h2>
+
+        <form method="post" action="/admin/sources/add" class="space-y-4 text-xs">
+          <div>
+            <label class="block font-semibold text-[#444] mb-1">Publication Name</label>
+            <input type="text" name="name" required placeholder="e.g. Press Trust of India" class="w-full px-3 py-2 border border-[#ccc] rounded">
+          </div>
+
+          <div>
+            <label class="block font-semibold text-[#444] mb-1">Base Homepage URL</label>
+            <input type="url" name="base_url" required placeholder="https://www.ptinews.com" class="w-full px-3 py-2 border border-[#ccc] rounded">
+          </div>
+
+          <div>
+            <label class="block font-semibold text-[#444] mb-1">Feed URL (RSS or Atom)</label>
+            <input type="url" name="feed_url" required placeholder="https://www.ptinews.com/rss/national.xml" class="w-full px-3 py-2 border border-[#ccc] rounded">
+          </div>
+
+          <div>
+            <label class="block font-semibold text-[#444] mb-1">Feed Type</label>
+            <select name="feed_type" class="w-full px-3 py-2 border border-[#ccc] rounded bg-white">
+              <option value="RSS">RSS 2.0</option>
+              <option value="ATOM">Atom</option>
+            </select>
+          </div>
+
+          <div class="pt-2">
+            <button type="submit" class="w-full bg-[#121212] text-white uppercase font-bold tracking-wider py-2 rounded hover:bg-[#333] transition">
+              Register News Feed
+            </button>
+          </div>
+        </form>
+      </div>
+
+    </div>
+
+  </main>
+
+</body>
+</html>

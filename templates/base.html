@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Ranjish-e-Hind (رنجشِ ہند) — Autonomous Urdu Digital Broadsheet{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/styles.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#fdfdfc',
+            ink: '#121212',
+            burgundy: '#7a1f24',
+            subtle: '#666666',
+            rule: '#d5d5d0',
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-[#fdfdfc] text-[#121212] min-h-screen flex flex-col font-sans">
+
+  <!-- Top Utility Bar (English Chrome) -->
+  <header class="border-b border-[#e5e5e0] bg-white text-xs text-[#555] px-4 py-2">
+    <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
+      <div class="flex items-center space-x-4">
+        <span class="font-semibold text-black tracking-wider uppercase">Ranjish-e-Hind</span>
+        <span class="text-[#888]">|</span>
+        <span>Independent Urdu Journalism</span>
+        <span class="text-[#888]">|</span>
+        <span id="current-ist-time">Timezone: Asia/Kolkata (IST)</span>
+      </div>
+      <nav class="flex items-center space-x-5">
+        <a href="/" class="hover:text-black font-medium">Front Page</a>
+        <a href="/archive" class="hover:text-black">Archive</a>
+        <a href="/corrections" class="hover:text-black">Corrections Ledger</a>
+        <a href="/subscribe" class="text-[#7a1f24] font-semibold hover:underline">Subscribe</a>
+        <a href="/admin" class="hover:text-black text-[#888]">Admin Studio</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Traditional Newspaper Masthead -->
+  <div class="max-w-7xl mx-auto w-full px-4 pt-6 pb-2 text-center">
+    <div class="text-xs uppercase tracking-[0.25em] text-[#666] mb-4">Weekly Digital Broadsheet • ہفتہ وار اخبار</div>
+    <div class="py-4 my-2">
+      <h1 class="font-masthead text-6xl md:text-7xl font-bold text-[#121212] leading-[2.2] m-0">
+        <a href="/" class="hover:opacity-90 inline-block">رنجشِ ہند</a>
+      </h1>
+    </div>
+    <p class="text-xs text-[#555] font-serif italic mt-4 mb-4">Devoted to Public Interest, Veracity, and Classical Urdu Prose</p>
+    
+    <div class="border-t border-b border-[#121212] py-1 px-3 flex justify-between items-center text-xs text-[#444] font-serif">
+      <div>{% block edition_meta %}Sunday Edition • 15 Curated Stories{% endblock %}</div>
+      <div>New Delhi & Worldwide Digital Broadcast</div>
+      <div>Verified by Multi-Source Fact Checking</div>
+    </div>
+    <div class="broadsheet-double-rule"></div>
+  </div>
+
+  <!-- Main Broadsheet Body -->
+  <main class="max-w-7xl mx-auto w-full px-4 flex-grow mb-12">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Broadsheet Footer -->
+  <footer class="border-t-2 border-[#121212] bg-[#f8f8f6] text-xs text-[#666] py-8 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div class="md:col-span-2">
+        <h4 class="font-masthead text-2xl font-bold text-black mb-2">رنجشِ ہند</h4>
+        <p class="leading-relaxed text-[#555] pr-6">
+          An autonomous, evidence-verified Urdu digital newspaper platform committed to the highest standards of journalistic accuracy, classical prose, and complete factual transparency. All stories are corroborated across independent news services with automated cross-verification before publication.
+        </p>
+      </div>
+      <div>
+        <h5 class="font-bold text-black uppercase tracking-wider mb-2">Editorial Policy</h5>
+        <ul class="space-y-1 text-[#555]">
+          <li><a href="/corrections" class="hover:underline">Transparent Corrections</a></li>
+          <li><a href="/archive" class="hover:underline">Past Weekly Editions</a></li>
+          <li><a href="/subscribe" class="hover:underline">Email & WhatsApp Delivery</a></li>
+          <li><span class="text-[#888]">Zero Hallucination Guarantee</span></li>
+        </ul>
+      </div>
+      <div>
+        <h5 class="font-bold text-black uppercase tracking-wider mb-2">Publishing Rhythm</h5>
+        <p class="text-[#555] leading-relaxed">
+          Weekly Sunday Edition published at <strong>05:00 AM IST</strong>. Breaking news published upon independent corroboration.
+        </p>
+        <p class="mt-3 text-[11px] text-[#888]">© 2026 Ranjish-e-Hind. All rights reserved.</p>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

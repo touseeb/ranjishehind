@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: ranjish-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ranjish_user
+      POSTGRES_PASSWORD: ranjish_password
+      POSTGRES_DB: ranjish_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7.2
+    container_name: ranjish-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:

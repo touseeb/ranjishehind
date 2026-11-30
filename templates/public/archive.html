@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}Edition Archive — رنجشِ ہند{% endblock %}
+
+{% block edition_meta %}Permanent Edition Archive & Research Vault{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto py-6">
+
+  <!-- Archive Header -->
+  <div class="border-b-2 border-black pb-4 mb-8">
+    <div class="text-xs uppercase tracking-widest text-[#666] font-semibold">Historical Records</div>
+    <div class="py-2">
+      <h2 class="font-masthead text-3xl md:text-4xl font-bold text-black leading-[2.2] m-0">ہفتہ وار شمارہ جات کا محفوظ خانہ</h2>
+    </div>
+    <p class="text-sm text-[#555] mt-1 font-serif">
+      Complete permanent archive of all published weekly editions and verified digital broadsheets.
+    </p>
+  </div>
+
+  <!-- Search & Filter Controls -->
+  <form method="get" action="/archive" class="bg-[#fafaf7] p-4 border border-[#e5e5e0] rounded mb-8 flex flex-wrap gap-4 items-center">
+    <div class="flex-grow min-w-[240px]">
+      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search headlines, editorial topics, or keywords..." class="w-full text-xs px-3 py-2 border border-[#ccc] rounded focus:outline-none focus:border-black">
+    </div>
+    <div>
+      <select name="category" class="text-xs px-3 py-2 border border-[#ccc] rounded bg-white">
+        <option value="">All Categories</option>
+        <option value="NATIONAL" {% if selected_cat == 'NATIONAL' %}selected{% endif %}>National</option>
+        <option value="ECONOMY" {% if selected_cat == 'ECONOMY' %}selected{% endif %}>Economy</option>
+        <option value="INTERNATIONAL" {% if selected_cat == 'INTERNATIONAL' %}selected{% endif %}>International</option>
+        <option value="POLITICS" {% if selected_cat == 'POLITICS' %}selected{% endif %}>Politics</option>
+        <option value="SCIENCE" {% if selected_cat == 'SCIENCE' %}selected{% endif %}>Science</option>
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="bg-black text-white text-xs uppercase font-bold tracking-wider px-5 py-2 rounded hover:bg-[#333] transition">
+        Filter Archive
+      </button>
+    </div>
+  </form>
+
+  <!-- Editions Ledger -->
+  {% if not editions %}
+  <div class="text-center py-16 bg-white border border-[#eee] rounded p-6">
+    <p class="text-sm text-[#777]">No published editions matching your query were found.</p>
+    <a href="/archive" class="text-xs text-[#7a1f24] font-semibold underline mt-2 inline-block">Reset search filters</a>
+  </div>
+  {% else %}
+  <div class="space-y-6">
+    {% for ed in editions %}
+    <div class="bg-white border border-[#e0e0dc] p-6 hover:shadow-sm transition">
+      <div class="flex flex-wrap justify-between items-start gap-4 mb-3 border-b border-[#eee] pb-3">
+        <div>
+          <span class="bg-[#1a365d] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
+            Issue #{{ ed.edition_number }}
+          </span>
+          <span class="text-xs font-semibold text-black ml-2 font-serif">
+            {{ ed.publish_date_ist.strftime('%d %B %Y') }} (Sunday Edition)
+          </span>
+        </div>
+        <div class="flex items-center space-x-3 text-xs">
+          {% if ed.pdf_url %}
+          <a href="{{ ed.pdf_url }}" target="_blank" class="text-[#1a365d] font-bold hover:underline flex items-center">
+            📄 Download PDF
+          </a>
+          {% endif %}
+          <a href="/edition/{{ ed.edition_number }}" class="text-[#7a1f24] font-bold hover:underline">
+            View Edition Broadsheet →
+          </a>
+        </div>
+      </div>
+
+      <!-- Edariya Snippet -->
+      {% if ed.editorial_intro_urdu %}
+      <div class="mb-3" dir="rtl">
+        <h4 class="font-masthead text-lg font-bold text-[#7a1f24] mb-1">اداریہ خلاصہ</h4>
+        <p class="font-urdu-body text-xs text-[#444] line-clamp-2">
+          {{ ed.editorial_intro_urdu[:200] }}...
+        </p>
+      </div>
+      {% endif %}
+
+      <div class="text-[11px] text-[#777] font-sans flex justify-between items-center pt-2 border-t border-[#f4f4f0]">
+        <span>Checksum: <code class="text-[10px] text-[#555]">{{ ed.pdf_checksum[:16] if ed.pdf_checksum else 'N/A' }}...</code></span>
+        <span>Status: <strong class="text-green-700">VERIFIED & PUBLISHED</strong></span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

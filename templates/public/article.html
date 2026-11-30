@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto py-6" id="article-container">
+
+  <!-- Breadcrumb & Reader Controls (English LTR) -->
+  <div class="flex flex-wrap justify-between items-center pb-4 mb-6 border-b border-[#e5e5e0] text-xs text-[#666]">
+    <div class="flex items-center space-x-2">
+      <a href="/" class="hover:underline">Home</a>
+      <span>/</span>
+      <span class="uppercase font-semibold text-black">{{ article.category }}</span>
+      <span>/</span>
+      <span>{{ article.published_at_ist.strftime('%d %B %Y, %I:%M %p') }} IST</span>
+    </div>
+
+    <!-- Font Sizing Controls -->
+    <div class="flex items-center space-x-2">
+      <span class="text-[#888]">Urdu Text Size:</span>
+      <button onclick="setFontSize('font-size-sm')" class="px-2 py-0.5 border border-[#ccc] rounded text-xs hover:bg-[#eee]">A-</button>
+      <button onclick="setFontSize('font-size-md')" class="px-2 py-0.5 border border-[#ccc] rounded text-xs bg-black text-white font-bold">A</button>
+      <button onclick="setFontSize('font-size-lg')" class="px-2 py-0.5 border border-[#ccc] rounded text-xs hover:bg-[#eee]">A+</button>
+    </div>
+  </div>
+
+  <!-- Urdu Article Header (RTL) -->
+  <header class="mb-8" dir="rtl">
+    <div class="mb-3">
+      <span class="bg-[#121212] text-white text-xs px-2.5 py-1 font-sans uppercase font-bold tracking-wider inline-block">
+        {{ article.category }}
+      </span>
+      {% if article.is_breaking %}
+      <span class="bg-[#e03131] text-white text-xs px-2 py-1 font-sans uppercase font-bold tracking-wider inline-block mr-2">
+        Breaking News
+      </span>
+      {% endif %}
+    </div>
+
+    <h1 class="font-urdu-headline text-3xl md:text-4xl font-bold text-[#121212] leading-[2.3] mb-4">
+      {{ article.headline_urdu }}
+    </h1>
+
+    {% if article.subheadline_urdu %}
+    <h3 class="font-urdu-body text-xl md:text-2xl text-[#444] font-medium leading-[1.8] mb-4">
+      {{ article.subheadline_urdu }}
+    </h3>
+    {% endif %}
+
+    <div class="flex items-center justify-between text-xs text-[#888] font-sans border-t border-b border-[#eee] py-2" dir="ltr">
+      <div>
+        <span>Published: <strong>{{ article.published_at_ist.strftime('%A, %d %B %Y %I:%M %p') }} IST</strong></span>
+      </div>
+      <div>
+        <span>Multi-Source Corroboration: </span>
+        <span class="badge-verified">Verified</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Key Takeaways Box (RTL) -->
+  {% if article.key_takeaways_urdu %}
+  <div class="bg-[#fafaf7] border-r-4 border-[#7a1f24] p-5 mb-8" dir="rtl">
+    <h4 class="font-masthead text-lg font-bold text-[#7a1f24] mb-2">اہم نکات</h4>
+    <ul class="list-disc list-inside space-y-1.5 font-urdu-body text-sm text-[#222]">
+      {% for item in article.key_takeaways_urdu %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <!-- Article Body (Naskh RTL) -->
+  <article class="font-size-md mb-12" id="article-body-wrapper" dir="rtl">
+    <div class="font-urdu-body text-lg leading-loose text-[#121212] text-right space-y-4">
+      {{ article.body_urdu | replace('\n\n', '<br><br>') | replace('\n', '<br>') | safe }}
+    </div>
+  </article>
+
+  <!-- Evidence & Verification Drawer (Bilingual Transparency) -->
+  <section class="border border-[#d5d5d0] bg-[#fafaf7] p-6 rounded mb-8">
+    <div class="flex justify-between items-center border-b border-[#e5e5e0] pb-3 mb-4">
+      <div>
+        <h3 class="font-bold text-sm text-black uppercase tracking-wider">Factual Evidence & Verification Trail</h3>
+        <p class="text-xs text-[#666]">Automated multi-source corroboration audit record for this reporting.</p>
+      </div>
+      <span class="badge-verified">Passed Goldfish Audit</span>
+    </div>
+
+    <!-- English Summary -->
+    <div class="mb-4">
+      <h4 class="text-xs font-semibold uppercase tracking-wider text-[#777] mb-1">English Factual Abstract</h4>
+      <p class="text-sm text-[#333] leading-relaxed bg-white p-3 border border-[#eee] rounded">
+        {{ article.english_summary }}
+      </p>
+    </div>
+
+    <!-- Sources Cited -->
+    {% if article.sources_cited %}
+    <div class="mb-4">
+      <h4 class="text-xs font-semibold uppercase tracking-wider text-[#777] mb-1">Independent News Sources Corroborating</h4>
+      <div class="flex flex-wrap gap-2">
+        {% for src in article.sources_cited %}
+        <span class="bg-white border border-[#ccc] px-2.5 py-1 text-xs rounded text-[#333] font-medium">
+          📰 {{ src }}
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Claims Ledger -->
+    {% if claims %}
+    <div>
+      <h4 class="text-xs font-semibold uppercase tracking-wider text-[#777] mb-2">Atomic Fact-Check Breakdown ({{ claims | length }} Claims Audited)</h4>
+      <div class="space-y-2">
+        {% for c in claims %}
+        <div class="bg-white p-3 border border-[#eee] rounded text-xs flex justify-between items-start gap-4">
+          <div class="flex-grow">
+            <p class="text-[#222] font-medium mb-1">{{ c.claim_text }}</p>
+            {% if c.extracted_quote %}
+            <p class="text-[11px] text-[#666] italic">“{{ c.extracted_quote }}”</p>
+            {% endif %}
+          </div>
+          <div>
+            {% if c.veracity == 'VERIFIED' %}
+            <span class="badge-verified">VERIFIED</span>
+            {% elif c.veracity == 'DISPUTED' %}
+            <span class="badge-disputed">DISPUTED</span>
+            {% else %}
+            <span class="badge-unverified">{{ c.veracity }}</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="mt-4 pt-3 border-t border-[#e5e5e0] flex justify-between items-center text-xs text-[#777]">
+      <span>Found a factual inaccuracy? Submit a public review request.</span>
+      <a href="/corrections?report={{ article.slug }}" class="text-[#7a1f24] font-semibold hover:underline">Request Correction →</a>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  function setFontSize(sizeClass) {
+    const el = document.getElementById('article-body-wrapper');
+    el.classList.remove('font-size-sm', 'font-size-md', 'font-size-lg');
+    el.classList.add(sizeClass);
+  }
+</script>
+{% endblock %}

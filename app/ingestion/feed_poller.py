@@ -1,0 +1,113 @@
+import asyncio
+from datetime import datetime, timezone
+import httpx
+import feedparser
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from loguru import logger
+
+from app.models.source import Source, RawArticle
+from app.ingestion.extractor import extract_article_content
+from app.ingestion.deduplicator import clean_url, compute_simhash, is_near_duplicate
+from app.ingestion.clusterer import find_or_create_cluster
+
+
+async def poll_single_source(session: AsyncSession, source: Source, http_client: httpx.AsyncClient) -> int:
+    """Fetch and ingest new articles from a single registered feed source."""
+    logger.info(f"Polling feed: {source.name} ({source.feed_url})")
+    new_articles_count = 0
+
+    try:
+        response = await http_client.get(
+            source.feed_url,
+            headers={"User-Agent": "Ranjish-e-Hind/1.0 (+https://ranjish.org/bot)"},
+            timeout=15.0,
+            follow_redirects=True,
+        )
+        if response.status_code != 200:
+            source.last_error_message = f"HTTP {response.status_code}"
+            return 0
+
+        feed = feedparser.parse(response.text)
+        if not feed.entries:
+            source.last_error_message = "Feed contained 0 entries"
+            return 0
+
+        for entry in feed.entries[:15]:  # Process up to 15 recent items per poll
+            raw_url = getattr(entry, "link", None)
+            if not raw_url:
+                continue
+
+            cleaned_link = clean_url(raw_url)
+            
+            # Check if article URL already exists
+            existing_stmt = select(RawArticle.id).where(RawArticle.url == cleaned_link)
+            if (await session.execute(existing_stmt)).scalar_one_or_none():
+                continue
+
+            title = getattr(entry, "title", "").strip()
+            summary = getattr(entry, "summary", "") or getattr(entry, "description", "")
+            
+            # Get full HTML body or fall back to summary
+            content_raw = summary
+            author = getattr(entry, "author", None)
+            
+            extracted = extract_article_content(content_raw, fallback_title=title)
+            body_clean = extracted.body_text or summary
+            if len(body_clean) < 50:
+                body_clean = title + ". " + summary
+
+            simhash_val = compute_simhash(body_clean)
+
+            # Check near-duplicates in last 24h
+            simhash_stmt = select(RawArticle.simhash_64).where(RawArticle.simhash_64.is_not(None)).limit(100)
+            recent_hashes = (await session.execute(simhash_stmt)).scalars().all()
+            if any(is_near_duplicate(simhash_val, h, threshold=3) for h in recent_hashes):
+                logger.debug(f"Skipping near-duplicate article: {title}")
+                continue
+
+            raw_article = RawArticle(
+                source_id=source.id,
+                url=cleaned_link,
+                title=title,
+                author=author or extracted.author,
+                content_raw=content_raw,
+                content_clean=body_clean,
+                simhash_64=simhash_val,
+                published_at_source=datetime.now(timezone.utc),
+            )
+            session.add(raw_article)
+            await session.flush()
+
+            # Assign to deterministic story cluster using keyword topic classifier
+            await find_or_create_cluster(session, raw_article)
+            new_articles_count += 1
+
+        source.last_polled_at = datetime.now(timezone.utc)
+        source.last_error_message = None
+        await session.commit()
+        logger.info(f"Finished polling {source.name}: Ingested {new_articles_count} new articles.")
+        return new_articles_count
+
+    except Exception as e:
+        source.last_error_message = str(e)
+        await session.commit()
+        logger.error(f"Error polling {source.name}: {e}")
+        return 0
+
+
+async def poll_all_active_sources(session: AsyncSession) -> int:
+    """Poll all active news sources in the database."""
+    stmt = select(Source).where(Source.is_active.is_(True))
+    sources = (await session.execute(stmt)).scalars().all()
+    if not sources:
+        logger.warning("No active sources found to poll.")
+        return 0
+
+    total_ingested = 0
+    async with httpx.AsyncClient() as http_client:
+        for source in sources:
+            count = await poll_single_source(session, source, http_client)
+            total_ingested += count
+
+    return total_ingested

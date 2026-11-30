@@ -1,0 +1,189 @@
+/* Ranjish-e-Hind — High-Fidelity Broadsheet Typography & Utilities */
+
+@font-face {
+  font-family: 'Noto Nastaliq Urdu';
+  src: url('/static/fonts/NotoNastaliqUrdu-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Nastaliq Urdu';
+  src: url('/static/fonts/NotoNastaliqUrdu-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Naskh Arabic';
+  src: url('/static/fonts/NotoNaskhArabic-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Naskh Arabic';
+  src: url('/static/fonts/NotoNaskhArabic-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-masthead: 'Noto Nastaliq Urdu', 'Newsreader', serif;
+  --font-urdu-head: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif;
+  --font-urdu-body: 'Noto Naskh Arabic', serif;
+  --font-english: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display-en: 'Newsreader', 'Cinzel', Georgia, serif;
+  
+  --ink-primary: #121212;
+  --ink-secondary: #333333;
+  --ink-muted: #666666;
+  --paper-bg: #fdfdfc;
+  --paper-card: #ffffff;
+  --border-rule: #d5d5d0;
+  --border-subtle: #eaeae6;
+  --accent-burgundy: #7a1f24;
+  --accent-navy: #1a365d;
+}
+
+body {
+  font-family: var(--font-english);
+  background-color: var(--paper-bg);
+  color: var(--ink-primary);
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* RTL Global Rules */
+[dir="rtl"] {
+  text-align: right;
+  direction: rtl;
+}
+
+/* Nastaliq Masthead - generous line-height to clear diagonal ascenders/descenders */
+.font-masthead {
+  font-family: var(--font-masthead);
+  line-height: 2.2 !important;
+  letter-spacing: 0 !important;
+}
+
+/* Nastaliq Headlines - strictly letter-spacing: 0 with safe line-height */
+.font-urdu-headline {
+  font-family: var(--font-urdu-head);
+  line-height: 2.3 !important;
+  letter-spacing: 0 !important;
+  padding-top: 4px;
+  padding-bottom: 6px;
+  display: block;
+}
+
+/* Secondary & Card Headlines in Naskh for dense cards to prevent collision */
+.font-urdu-card-title {
+  font-family: var(--font-urdu-body);
+  font-weight: 700;
+  line-height: 1.65 !important;
+  letter-spacing: 0 !important;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+/* Journalistic Naskh Body Text */
+.font-urdu-body {
+  font-family: var(--font-urdu-body);
+  line-height: 1.85 !important;
+  letter-spacing: 0 !important;
+}
+
+/* English Display Headings */
+.font-display-en {
+  font-family: var(--font-display-en);
+}
+
+/* Broadsheet Double Rules */
+.broadsheet-double-rule {
+  border: 0;
+  border-top: 3px double var(--ink-primary);
+  margin: 14px 0 24px 0;
+}
+
+.broadsheet-section-rule {
+  border: 0;
+  border-top: 2px solid var(--ink-primary);
+  margin: 20px 0 16px 0;
+}
+
+.broadsheet-sub-rule {
+  border: 0;
+  border-top: 1px solid var(--border-rule);
+  margin: 12px 0;
+}
+
+/* Verification Badges */
+.badge-verified {
+  background-color: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.badge-unverified {
+  background-color: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+.badge-disputed {
+  background-color: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+/* Section Tag in Quiet Broadsheet Style */
+.broadsheet-tag {
+  display: inline-block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background-color: #f3f3f0;
+  color: #444444;
+  border: 1px solid #e0e0dc;
+}
+
+/* Accordion Evidence Drawer */
+details.evidence-drawer summary {
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  padding: 6px 0;
+  transition: color 0.15s;
+}
+
+details.evidence-drawer summary:hover {
+  color: var(--accent-burgundy);
+}
+
+details.evidence-drawer[open] summary {
+  font-weight: 600;
+  color: var(--ink-primary);
+}

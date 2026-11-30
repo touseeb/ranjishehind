@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VENV_BIN="$SCRIPT_DIR/../venv/bin/agent-reach"
+if [ -x "$VENV_BIN" ]; then
+  exec "$VENV_BIN" "$@"
+elif command -v agent-reach >/dev/null 2>&1; then
+  exec agent-reach "$@"
+else
+  echo "Error: agent-reach binary not found in venv or PATH" >&2
+  exit 1
+fi

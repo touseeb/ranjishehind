@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block title %}Public Corrections Ledger — رنجشِ ہند{% endblock %}
+
+{% block edition_meta %}Public Transparency & Editorial Accountability{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto py-6">
+
+  <!-- Header -->
+  <div class="border-b-2 border-black pb-4 mb-8">
+    <div class="text-xs uppercase tracking-widest text-[#666] font-semibold">Editorial Transparency</div>
+    <h2 class="font-masthead text-4xl font-bold text-black mt-1">تصحیح و درستی کا کھاتا</h2>
+    <p class="text-sm text-[#555] mt-1 font-serif">
+      In accordance with our strict editorial policy, all factual corrections, updates, and retractions are published transparently with full audit trails.
+    </p>
+  </div>
+
+  <!-- Corrections List -->
+  {% if not corrections %}
+  <div class="bg-white border border-[#e5e5e0] p-8 text-center rounded mb-10">
+    <div class="text-green-700 text-2xl mb-2">✓</div>
+    <h3 class="font-bold text-black mb-1">Zero Retractions or Unresolved Corrections</h3>
+    <p class="text-xs text-[#666] max-w-md mx-auto">
+      No formal corrections have been issued for published editions to date. All published reporting has satisfied the multi-source corroboration and Goldfish adversarial fact-audit standards.
+    </p>
+  </div>
+  {% else %}
+  <div class="space-y-6 mb-10">
+    {% for corr in corrections %}
+    <div class="bg-white border border-[#e0e0dc] p-6 rounded shadow-sm">
+      <div class="flex justify-between items-start text-xs border-b border-[#eee] pb-2 mb-3">
+        <div>
+          <span class="bg-[#e03131] text-white px-2 py-0.5 font-bold uppercase rounded text-[10px]">Correction Issued</span>
+          <span class="text-[#555] ml-2">{{ corr.announced_at_ist.strftime('%d %B %Y, %I:%M %p') }} IST</span>
+        </div>
+        {% if corr.article %}
+        <a href="/article/{{ corr.article.slug }}" class="text-[#7a1f24] font-semibold hover:underline">
+          View Story: {{ corr.article.slug }} →
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="mb-4">
+        <h4 class="text-xs font-bold uppercase text-[#777] mb-1">Reason for Revision</h4>
+        <p class="text-sm text-[#333]">{{ corr.reason }}</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#fafaf7] p-4 rounded border border-[#eee]">
+        {% if corr.original_text_snippet %}
+        <div>
+          <h5 class="text-xs font-semibold text-[#888] uppercase mb-1">Original Reporting</h5>
+          <p class="text-xs text-[#555] italic bg-white p-2 border border-[#ddd] rounded">{{ corr.original_text_snippet }}</p>
+        </div>
+        {% endif %}
+        <div dir="rtl">
+          <h5 class="text-xs font-semibold text-[#888] uppercase mb-1 font-sans" dir="ltr">Corrected Urdu Record</h5>
+          <p class="font-urdu-body text-xs text-[#111] bg-white p-2 border border-[#ddd] rounded">{{ corr.correction_text_urdu }}</p>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Submit Correction Request Form -->
+  <div class="bg-[#fafaf7] border border-[#d5d5d0] p-6 rounded">
+    <h3 class="font-bold text-sm uppercase tracking-wider text-black mb-1">Submit Factual Review Request</h3>
+    <p class="text-xs text-[#666] mb-4">
+      If you identify a factual inaccuracy, erroneous figure, or missing context in any published article, submit verifiable evidence below for investigation.
+    </p>
+
+    <form method="post" action="/corrections/submit" class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold text-[#444] mb-1">Article Reference (URL or Headline)</label>
+        <input type="text" name="article_ref" value="{{ article_ref or '' }}" required placeholder="e.g. /article/rbi-rate-decision" class="w-full text-xs px-3 py-2 border border-[#ccc] rounded bg-white">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-[#444] mb-1">Specific Factual Concern & Corroborating Evidence</label>
+        <textarea name="evidence" rows="3" required placeholder="State the specific statement and link to official primary sources..." class="w-full text-xs px-3 py-2 border border-[#ccc] rounded bg-white"></textarea>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-[#444] mb-1">Your Name</label>
+          <input type="text" name="reporter_name" class="w-full text-xs px-3 py-2 border border-[#ccc] rounded bg-white">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#444] mb-1">Contact Email</label>
+          <input type="email" name="reporter_email" required class="w-full text-xs px-3 py-2 border border-[#ccc] rounded bg-white">
+        </div>
+      </div>
+      <div>
+        <button type="submit" class="bg-[#7a1f24] text-white text-xs uppercase font-bold tracking-wider px-5 py-2.5 rounded hover:bg-[#5e181c] transition">
+          Transmit Review Request
+        </button>
+      </div>
+    </form>
+  </div>
+
+</div>
+{% endblock %}

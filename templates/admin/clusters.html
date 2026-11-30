@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clusters & Factual Claims — Ranjish-e-Hind Admin</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#f8f8f6] text-[#121212] min-h-screen flex flex-col font-sans">
+
+  <header class="bg-[#121212] text-white px-6 py-3 flex justify-between items-center text-xs">
+    <div class="flex items-center space-x-4">
+      <span class="font-masthead text-xl font-bold">رنجشِ ہند</span>
+      <span class="text-[#888]">|</span>
+      <span class="font-semibold tracking-wider uppercase">Editorial Studio</span>
+    </div>
+    <div class="flex items-center space-x-6">
+      <a href="/admin" class="text-[#ccc] hover:text-white">Dashboard</a>
+      <a href="/admin/articles" class="text-[#ccc] hover:text-white">Article Desk</a>
+      <a href="/admin/sources" class="text-[#ccc] hover:text-white">Feed Sources</a>
+      <a href="/admin/clusters" class="text-white font-semibold">Clusters & Claims</a>
+      <a href="/" target="_blank" class="text-[#ccc] hover:text-white">Live Newspaper ↗</a>
+      <span class="text-[#666]">|</span>
+      <span class="text-[#aaa]">{{ user.email }}</span>
+      <a href="/admin/logout" class="text-red-400 hover:text-red-300 font-semibold">Logout</a>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto w-full px-6 py-8 flex-grow">
+
+    <div class="flex justify-between items-center mb-8 pb-4 border-b border-[#d5d5d0]">
+      <div>
+        <h1 class="text-2xl font-bold text-black">Active Story Clusters & Research Records</h1>
+        <p class="text-xs text-[#666] mt-0.5">Clustered events, independent source counts, and sensitivity flags.</p>
+      </div>
+    </div>
+
+    <div class="bg-white border border-[#e0e0dc] rounded shadow-sm p-5">
+      {% if not clusters %}
+      <p class="text-xs text-[#888] py-8 text-center">No story clusters currently active.</p>
+      {% else %}
+      <div class="space-y-4">
+        {% for c in clusters %}
+        <div class="p-4 border border-[#eee] rounded hover:border-[#ccc] transition text-xs">
+          <div class="flex flex-wrap justify-between items-start gap-2 mb-2">
+            <div class="flex items-center space-x-2">
+              <span class="bg-[#121212] text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
+                {{ c.category }}
+              </span>
+              <h3 class="font-bold text-black text-sm">{{ c.canonical_title }}</h3>
+            </div>
+            <div class="text-[11px] text-[#777]">
+              First: {{ c.first_article_at.strftime('%d %b %H:%M') }} | Last: {{ c.last_article_at.strftime('%d %b %H:%M') }}
+            </div>
+          </div>
+
+          <p class="text-[#555] mb-3 leading-relaxed">{{ c.event_summary }}</p>
+
+          <div class="flex flex-wrap justify-between items-center pt-2 border-t border-[#f4f4f0] text-[11px]">
+            <div class="flex items-center space-x-4 text-[#666]">
+              <span>Sources: <strong>{{ c.article_count }}</strong></span>
+              {% if c.is_breaking_candidate %}
+              <span class="bg-red-100 text-red-800 font-bold px-2 py-0.5 rounded">BREAKING CANDIDATE</span>
+              {% endif %}
+            </div>
+            <span class="text-[#888] font-mono text-[10px]">Cluster ID: {{ c.id }}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+  </main>
+
+</body>
+</html>
