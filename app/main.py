@@ -85,13 +85,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Ensure static directories exist
-os.makedirs("static/css", exist_ok=True)
-os.makedirs("static/fonts", exist_ok=True)
-os.makedirs("templates/public", exist_ok=True)
-os.makedirs("templates/admin", exist_ok=True)
-os.makedirs("templates/pdf", exist_ok=True)
-os.makedirs("editions_pdf", exist_ok=True)
+# Ensure static directories exist if filesystem is writable
+try:
+    os.makedirs("static/css", exist_ok=True)
+    os.makedirs("static/fonts", exist_ok=True)
+    os.makedirs("templates/public", exist_ok=True)
+    os.makedirs("templates/admin", exist_ok=True)
+    os.makedirs("templates/pdf", exist_ok=True)
+    os.makedirs("editions_pdf", exist_ok=True)
+except OSError:
+    pass
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.mount("/editions_pdf", StaticFiles(directory="editions_pdf"), name="editions_pdf")
