@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 
 {% block title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
+{% block meta_description %}{{ article.english_summary[:160] }}{% endblock %}
+{% block og_title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
+{% block og_description %}{{ article.english_summary[:200] }}{% endblock %}
+{% block og_type %}article{% endblock %}
 
 {% block content %}
 <div class="max-w-4xl mx-auto py-6" id="article-container">

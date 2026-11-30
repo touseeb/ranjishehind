@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from fastapi import APIRouter, Depends, Request, Form, HTTPException, status
+from fastapi import APIRouter, Depends, Request, Form, HTTPException, status, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, or_, desc
@@ -241,3 +241,65 @@ async def handle_subscription(
         name="public/subscribe.html",
         context={"message": msg},
     )
+
+
+@router.get("/robots.txt", response_class=Response)
+async def robots_txt(request: Request):
+    """Generate search engine crawler rules."""
+    base_url = str(request.base_url).rstrip("/")
+    content = f"""User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: {base_url}/sitemap.xml
+"""
+    return Response(content=content, media_type="text/plain")
+
+
+@router.get("/sitemap.xml", response_class=Response)
+async def sitemap_xml(request: Request, db: AsyncSession = Depends(get_db)):
+    """Generate dynamic XML sitemap for Google and search crawlers."""
+    base_url = str(request.base_url).rstrip("/")
+    
+    # Fetch published articles
+    res = await db.execute(
+        select(PublishedArticle.slug, PublishedArticle.updated_at_ist)
+        .order_by(desc(PublishedArticle.updated_at_ist))
+        .limit(500)
+    )
+    articles = res.all()
+    
+    # Fetch editions
+    ed_res = await db.execute(
+        select(Edition.edition_number, Edition.publish_date_ist)
+        .where(Edition.status == "PUBLISHED")
+        .order_by(desc(Edition.edition_number))
+    )
+    editions = ed_res.all()
+
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    xml_lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        f'  <url><loc>{base_url}/</loc><lastmod>{now_str}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>',
+        f'  <url><loc>{base_url}/archive</loc><lastmod>{now_str}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>',
+        f'  <url><loc>{base_url}/corrections</loc><lastmod>{now_str}</lastmod><changefreq>weekly</changefreq><priority>0.5</priority></url>',
+        f'  <url><loc>{base_url}/subscribe</loc><lastmod>{now_str}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>',
+    ]
+
+    for ed_num, pub_date in editions:
+        d_str = pub_date.strftime("%Y-%m-%d") if pub_date else now_str
+        xml_lines.append(
+            f'  <url><loc>{base_url}/edition/{ed_num}</loc><lastmod>{d_str}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>'
+        )
+
+    for slug, updated_at in articles:
+        d_str = updated_at.strftime("%Y-%m-%d") if updated_at else now_str
+        xml_lines.append(
+            f'  <url><loc>{base_url}/article/{slug}</loc><lastmod>{d_str}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>'
+        )
+
+    xml_lines.append('</urlset>')
+    return Response(content="\n".join(xml_lines), media_type="application/xml")
