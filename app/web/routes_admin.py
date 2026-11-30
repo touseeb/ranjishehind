@@ -24,7 +24,9 @@ from loguru import logger
 import pytz
 
 router = APIRouter(prefix="/admin", tags=["admin"])
-TEMPLATES_DIR = Path(__file__).parent.parent.parent / "templates"
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
+if not TEMPLATES_DIR.exists():
+    TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 IST = pytz.timezone("Asia/Kolkata")
 

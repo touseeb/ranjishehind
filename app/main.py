@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from loguru import logger
 import os
+from pathlib import Path
 
 from app.core.config import settings
 from app.core.database import engine, Base, get_db, AsyncSessionLocal
@@ -96,8 +97,14 @@ try:
 except OSError:
     pass
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
-app.mount("/editions_pdf", StaticFiles(directory="editions_pdf"), name="editions_pdf")
+ROOT_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = ROOT_DIR / "static" if (ROOT_DIR / "static").exists() else Path("static")
+EDITIONS_DIR = ROOT_DIR / "editions_pdf" if (ROOT_DIR / "editions_pdf").exists() else Path("editions_pdf")
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+if EDITIONS_DIR.exists():
+    app.mount("/editions_pdf", StaticFiles(directory=str(EDITIONS_DIR)), name="editions_pdf")
 
 from app.web.routes_public import router as public_router
 from app.web.routes_auth import router as auth_router
