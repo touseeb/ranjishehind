@@ -18,7 +18,11 @@ class Settings(BaseSettings):
     SERVER_PORT: int = 8000
     TIMEZONE: str = "Asia/Kolkata"
 
-    DATABASE_URL: str = "sqlite+aiosqlite:///./ranjish.db"
+    # Vercel's Neon integration requires a prefix; it is connected with prefix NEON
+    DATABASE_URL: str = Field(
+        default="sqlite+aiosqlite:///./ranjish.db",
+        validation_alias=AliasChoices("DATABASE_URL", "NEON_DATABASE_URL"),
+    )
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Cron & Automation Security
