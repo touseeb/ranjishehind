@@ -225,3 +225,14 @@ async def test_publish_weekly_edition_e2e():
         assert edition.pdf_checksum is not None
         assert len(edition.pdf_checksum) == 64
         assert edition.edition_number >= 1
+
+
+@pytest.mark.parametrize("text, ok", [
+    ("لداخ میں 71.85 فیصد ٹرن آؤٹ ریکارڈ", True),
+    ("انকাؤنٹر کا فلسفہ مجرمانہ ہے", False),  # Bengali letters slipped into an Urdu word
+    ("مدن मित्रा کا کولکتہ میں انتقال", False),  # Devanagari name
+    ("اہم خبر: Tech companies issue urgent call", False),  # English template fallback
+])
+def test_urdu_quality_gate(text, ok):
+    from app.publishing.publisher import _is_mostly_urdu
+    assert _is_mostly_urdu(text) is ok

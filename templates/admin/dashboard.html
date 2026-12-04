@@ -45,7 +45,12 @@
           </button>
         </form>
 
-        <form method="post" action="/admin/publish-now" onsubmit="return confirm('Are you sure you want to assemble and publish a weekly edition now?');">
+        <!-- A required checkbox instead of confirm(): embedded browsers block JS dialogs, which silently cancelled the submit -->
+        <form method="post" action="/admin/publish-now" class="flex items-center space-x-2">
+          <label class="flex items-center space-x-1.5 text-xs text-[#444] cursor-pointer select-none">
+            <input type="checkbox" required class="accent-[#7a1f24]">
+            <span>Confirm</span>
+          </label>
           <button type="submit" class="bg-[#7a1f24] text-white px-4 py-2 rounded text-xs font-bold uppercase tracking-wider hover:bg-[#5e181c] transition flex items-center space-x-1.5 shadow-sm">
             <span>🚀 Publish Edition Now</span>
           </button>

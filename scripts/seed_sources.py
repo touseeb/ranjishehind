@@ -52,6 +52,55 @@ DEFAULT_SOURCES = [
         "trust_weight": 1.20,
         "feed_type": "RSS",
     },
+    # Independent national outlets: the 2-source verification rule needs overlapping coverage.
+    {
+        "name": "Hindustan Times (India)",
+        "base_url": "https://www.hindustantimes.com",
+        "feed_url": "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+        "tier": "TIER_2_NATIONAL",
+        "trust_weight": 1.20,
+        "feed_type": "RSS",
+    },
+    {
+        "name": "NDTV (India)",
+        "base_url": "https://www.ndtv.com",
+        "feed_url": "https://feeds.feedburner.com/ndtvnews-india-news",
+        "tier": "TIER_2_NATIONAL",
+        "trust_weight": 1.15,
+        "feed_type": "RSS",
+    },
+    {
+        "name": "Times of India (India)",
+        "base_url": "https://timesofindia.indiatimes.com",
+        "feed_url": "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+        "tier": "TIER_2_NATIONAL",
+        "trust_weight": 1.15,
+        "feed_type": "RSS",
+    },
+    {
+        "name": "India Today (India)",
+        "base_url": "https://www.indiatoday.in",
+        "feed_url": "https://www.indiatoday.in/rss/1206578",
+        "tier": "TIER_2_NATIONAL",
+        "trust_weight": 1.15,
+        "feed_type": "RSS",
+    },
+    {
+        "name": "Mint (News)",
+        "base_url": "https://www.livemint.com",
+        "feed_url": "https://www.livemint.com/rss/news",
+        "tier": "TIER_2_NATIONAL",
+        "trust_weight": 1.20,
+        "feed_type": "RSS",
+    },
+    {
+        "name": "Al Jazeera (World)",
+        "base_url": "https://www.aljazeera.com",
+        "feed_url": "https://www.aljazeera.com/xml/rss/all.xml",
+        "tier": "TIER_2_NATIONAL",
+        "trust_weight": 1.20,
+        "feed_type": "RSS",
+    },
 ]
 
 

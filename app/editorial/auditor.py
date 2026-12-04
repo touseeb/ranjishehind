@@ -65,36 +65,3 @@ def audit_article_heuristic(
         issues_found=issues,
         confidence=confidence,
     )
-
-
-from app.core.gemini_client import audit_article_gemini, is_gemini_available
-
-
-async def audit_urdu_article(
-    composition: UrduArticleComposition,
-    claims: list[Claim],
-    cluster_id: str,
-) -> GoldfishAuditResult:
-    """Run adversarial fact and evidence audit using heuristics and Gemini when available."""
-    # Always run deterministic checks first
-    base_result = audit_article_heuristic(composition, claims, cluster_id)
-
-    if is_gemini_available():
-        claims_texts = [c.claim_text for c in claims if c.claim_text]
-        gemini_audit = await audit_article_gemini(
-            cluster_id=cluster_id,
-            headline_urdu=composition.headline_urdu,
-            body_urdu=composition.body_urdu,
-            claims=claims_texts,
-        )
-        if gemini_audit is not None:
-            combined_issues = list(set(base_result.issues_found + gemini_audit.issues_found))
-            return GoldfishAuditResult(
-                cluster_id=cluster_id,
-                article_passed=len(combined_issues) == 0,
-                issues_found=combined_issues,
-                corrected_body_urdu=gemini_audit.corrected_body_urdu,
-                confidence=min(base_result.confidence, gemini_audit.confidence),
-            )
-
-    return base_result

@@ -1,4 +1,5 @@
-"""Tests for Google Gemini integration in Ranjish-e-Hind."""
+"""Tests for Google Gemini integration in Ranjish-e-Hind (live API: opt in with RUN_LIVE_GEMINI=1)."""
+import os
 import pytest
 from app.core.config import settings
 from app.core.gemini_client import (
@@ -7,6 +8,11 @@ from app.core.gemini_client import (
     generate_urdu_article_gemini,
     generate_edariya_gemini,
     audit_article_gemini,
+)
+
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("RUN_LIVE_GEMINI") != "1", reason="calls the real Gemini API; set RUN_LIVE_GEMINI=1"
 )
 
 

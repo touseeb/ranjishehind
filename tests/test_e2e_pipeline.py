@@ -2,7 +2,7 @@
 
 Simulates the entire operational cycle:
 Ingestion -> Deduplication & Clustering -> Fact Verification -> Editorial Composition
--> 6-Point Preflight Gate -> WeasyPrint PDF Generation -> Public Broadsheet Delivery.
+-> 6-Point Preflight Gate -> fpdf2 PDF Generation -> Public Broadsheet Delivery.
 """
 import pytest
 import uuid
@@ -104,6 +104,7 @@ async def test_full_autonomous_pipeline_e2e():
                 first_article_at=datetime.now(timezone.utc),
                 last_article_at=datetime.now(timezone.utc),
                 article_count=2,
+                source_diversity_count=2,  # VERIFIED claims imply 2+ independent outlets
             )
             session.add(c)
             clusters.append(c)
