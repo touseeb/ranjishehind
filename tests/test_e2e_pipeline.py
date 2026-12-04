@@ -2,7 +2,7 @@
 
 Simulates the entire operational cycle:
 Ingestion -> Deduplication & Clustering -> Fact Verification -> Editorial Composition
--> 6-Point Preflight Gate -> WeasyPrint PDF Generation -> Public Broadsheet Delivery.
+-> 6-Point Preflight Gate -> fpdf2 PDF Generation -> Public Broadsheet Delivery.
 """
 import pytest
 import uuid
