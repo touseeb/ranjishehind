@@ -24,7 +24,7 @@ def extract_article_content(html: str, fallback_title: str = "") -> ExtractedCon
             include_tables=True,
             include_images=False,
             include_links=False,
-            output_format="python",
+            as_dict=True,  # trafilatura 2.x returns a Document object by default
         )
         if extracted and extracted.get("text"):
             return ExtractedContent(

@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # Gemini API Configuration
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    # Google AI Studio free tier allows 15 requests/minute; raise this on a paid tier
+    GEMINI_REQUESTS_PER_MINUTE: int = 14
 
 
 settings = Settings()

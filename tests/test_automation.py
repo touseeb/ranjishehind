@@ -574,3 +574,149 @@ async def test_cron_request_exposes_vercel_oidc_token_to_storage(monkeypatch):
             headers={"Authorization": "Bearer cron-secret-oidc", "x-vercel-oidc-token": "per-request-token"},
         )
     assert resp.json()["oidc"] == "per-request-token"
+
+
+@pytest.mark.asyncio
+async def test_flagged_story_is_held_while_rest_of_edition_publishes(monkeypatch):
+    import app.publishing.publisher as publisher
+    from app.editorial.schemas import GoldfishAuditResult
+
+    flagged: dict = {}
+    real_audit = publisher.audit_article_heuristic
+
+    def audit(comp, claims, cluster_id):
+        if cluster_id == flagged.get("id"):
+            return GoldfishAuditResult(cluster_id=cluster_id, article_passed=False,
+                                       issues_found=["Casualty figures present: needs a bulletin check."])
+        return real_audit(comp, claims, cluster_id)
+
+    monkeypatch.setattr(publisher, "audit_article_heuristic", audit)
+    async with AsyncSessionLocal() as session:
+        clusters = await _seed_verified_clusters(session, count=12)
+        flagged["id"] = str(clusters[0].id)
+        edition, preflight = await publish_weekly_edition(session, publish_date=date(2026, 12, 6))
+
+        assert preflight.passed and edition.status == "PUBLISHED"
+        assert edition.verification_summary["held_for_review"] == 1
+        held = (await session.execute(
+            select(PublishedArticle).where(PublishedArticle.cluster_id == clusters[0].id)
+        )).scalar_one()
+        assert held.status == "DRAFT"
+        assert (await session.execute(select(EditionStory).where(EditionStory.article_id == held.id))).first() is None
+
+
+@pytest.mark.asyncio
+async def test_english_fallback_draft_is_left_out_when_gemini_is_on(monkeypatch):
+    import app.publishing.publisher as publisher
+    from app.editorial.schemas import UrduArticleComposition
+
+    english: dict = {}
+
+    async def compose(cluster, claims, sources=None):
+        if str(cluster.id) == english.get("id"):  # what the template produces when Gemini fails
+            return UrduArticleComposition(headline_urdu="اہم خبر: Officials confirmed the allocation",
+                                          body_urdu="Officials confirmed the allocation for the policy today.",
+                                          english_summary="x", sources_cited=["PTI"])
+        return UrduArticleComposition(headline_urdu=f"سرکاری پالیسی میں پیش رفت {cluster.canonical_title[-2:]}",
+                                      body_urdu="حکام نے پالیسی کے لیے 100 کروڑ روپے مختص کرنے کی تصدیق کی ہے۔",
+                                      english_summary="Allocation confirmed.", sources_cited=["PTI"])
+
+    monkeypatch.setattr(publisher, "compose_urdu_article", compose)
+    monkeypatch.setattr(publisher, "is_gemini_available", lambda: True)
+    async with AsyncSessionLocal() as session:
+        clusters = await _seed_verified_clusters(session, count=12)
+        english["id"] = str(clusters[3].id)
+        edition, preflight = await publish_weekly_edition(session, publish_date=date(2026, 12, 6))
+
+        assert preflight.passed and edition.status == "PUBLISHED"
+        assert edition.verification_summary["not_drafted"] == 1
+        assert (await session.execute(
+            select(PublishedArticle).where(PublishedArticle.cluster_id == clusters[3].id)
+        )).scalar_one_or_none() is None
+
+
+@pytest.mark.asyncio
+async def test_publish_now_targets_upcoming_sunday_edition(monkeypatch):
+    from app.core.security import create_access_token
+    from app.publishing.automation import IST
+
+    captured: dict = {}
+
+    async def fake_job(**kwargs):
+        captured.update(kwargs)
+        return {"status": "published"}
+
+    monkeypatch.setattr("app.web.routes_admin.run_weekly_edition_job", fake_job)
+    async with AsyncSessionLocal() as session:
+        session.add(User(email="desk@ranjish.org", password_hash=hash_password("desk-pass-12345"), full_name="Desk", role="ADMIN"))
+        await session.commit()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        client.cookies.set("access_token", create_access_token(subject="desk@ranjish.org", role="ADMIN"))
+        resp = await client.post("/admin/publish-now", follow_redirects=False)
+
+    assert resp.status_code == 303
+    edition_date = captured["publish_date"]
+    today = datetime.now(IST).date()
+    assert edition_date.weekday() == 6 and 0 <= (edition_date - today).days <= 6
+    assert captured["idempotency_key"] == f"weekly-edition-{edition_date.isoformat()}"
+
+
+@pytest.mark.asyncio
+async def test_daily_poll_retries_this_weeks_failed_edition(monkeypatch):
+    monkeypatch.setattr(settings, "CRON_SECRET", "cron-secret-daily")
+    retried: list = []
+
+    async def fake_poll(session, trigger_source):
+        return {"status": "succeeded"}
+
+    async def fake_retry(session, run_id, trigger_source):
+        retried.append(run_id)
+        return {"status": "published"}
+
+    monkeypatch.setattr("app.web.routes_cron.run_feed_poll_job", fake_poll)
+    monkeypatch.setattr("app.web.routes_cron.retry_automation_run", fake_retry)
+    key = f"weekly-edition-{get_week_sunday_ist().isoformat()}"
+    async with AsyncSessionLocal() as session:
+        run = AutomationRun(job_type="WEEKLY_EDITION", idempotency_key=key, status="FAILED",
+                            trigger_source="VERCEL_CRON", attempt_count=1, max_attempts=3)
+        session.add(run)
+        await session.commit()
+        run_id = run.id
+
+    transport = ASGITransport(app=app)
+    headers = {"Authorization": "Bearer cron-secret-daily"}
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.get("/api/cron/poll-feeds", headers=headers)
+        assert resp.json()["edition_retry"] == {"status": "published"}
+        assert retried == [run_id]
+
+        async with AsyncSessionLocal() as session:
+            (await session.get(AutomationRun, run_id)).attempt_count = 3
+            await session.commit()
+        resp = await client.get("/api/cron/poll-feeds", headers=headers)
+        assert "edition_retry" not in resp.json()
+        assert retried == [run_id]
+
+
+@pytest.mark.asyncio
+async def test_gemini_rate_limiter_waits_for_a_free_slot(monkeypatch):
+    import app.core.gemini_client as gc
+
+    clock, slept = [1000.0], []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(gc.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(gc.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(gc.settings, "GEMINI_REQUESTS_PER_MINUTE", 2)
+    monkeypatch.setattr(gc, "_request_times", __import__("collections").deque())
+
+    await gc._acquire_rate_slot()
+    await gc._acquire_rate_slot()
+    assert slept == []
+    await gc._acquire_rate_slot()  # third call in the same minute must wait for the oldest slot to expire
+    assert len(slept) == 1 and 59 < slept[0] <= 60.1

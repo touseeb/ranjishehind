@@ -104,6 +104,7 @@ async def test_full_autonomous_pipeline_e2e():
                 first_article_at=datetime.now(timezone.utc),
                 last_article_at=datetime.now(timezone.utc),
                 article_count=2,
+                source_diversity_count=2,  # VERIFIED claims imply 2+ independent outlets
             )
             session.add(c)
             clusters.append(c)

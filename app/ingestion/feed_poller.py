@@ -15,6 +15,12 @@ from app.ingestion.clusterer import ClusterIndex, find_or_create_cluster, load_c
 # Newest items read per feed per poll; with one cron poll a day, 15 missed most of each outlet's coverage.
 MAX_ITEMS_PER_POLL = 100
 _AGGREGATOR_HOST = "news.google.com"
+# Live blogs and news briefs bundle dozens of stories, so they would "corroborate" almost anything.
+_ROUNDUP_RE = re.compile(
+    r"\b(live updates?|live blog|live coverage|news brief|news highlights|morning brief|evening brief|top headlines)\b"
+    r"|\bhighlights\s*[:|]|^live\b|\blive\s*:",
+    re.IGNORECASE,
+)
 
 
 def _outlet_tokens(name: str) -> frozenset[str]:
@@ -68,6 +74,8 @@ async def poll_single_source(
                 # An outlet we also poll directly must not count twice (directly + via the aggregator) as independent sources.
                 if outlet and any(outlet <= d or d <= outlet for d in direct_outlets):
                     continue
+            if _ROUNDUP_RE.search(title):
+                continue
 
             cleaned_link = clean_url(raw_url)
             

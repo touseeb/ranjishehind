@@ -1,7 +1,7 @@
 """Admin dashboard, queue monitoring, source management, and manual override routes."""
 from __future__ import annotations
 import uuid
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timedelta, timezone
 from pathlib import Path
 from fastapi import APIRouter, Depends, Request, Form, HTTPException, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -215,12 +215,15 @@ async def trigger_manual_publish(
 ):
     """Manually trigger the weekly edition publication pipeline."""
     logger.info(f"Admin {current_user.email} triggered immediate edition publication.")
+    # Publish the upcoming Sunday's edition (today if it's Sunday), sharing the scheduled run's key so the
+    # Sunday cron skips it instead of printing a near-duplicate edition a day later.
     today_ist = datetime.now(IST).date()
+    edition_date = today_ist + timedelta(days=(6 - today_ist.weekday()) % 7)
     result = await run_weekly_edition_job(
         session=db,
         trigger_source="ADMIN_MANUAL",
-        publish_date=today_ist,
-        idempotency_key=f"manual-edition-{today_ist.isoformat()}",
+        publish_date=edition_date,
+        idempotency_key=f"weekly-edition-{edition_date.isoformat()}",
         force_retry=True,
         poll_feeds=True,
     )

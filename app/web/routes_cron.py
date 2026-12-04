@@ -1,6 +1,7 @@
 """Protected Vercel Cron endpoints for scheduled ingestion, weekly publishing, and retry."""
 from __future__ import annotations
 import hmac
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, desc
@@ -10,6 +11,8 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.automation import AutomationRun
 from app.publishing.automation import (
+    RUNNING_LOCK_TTL,
+    get_week_sunday_ist,
     run_weekly_edition_job,
     run_feed_poll_job,
     retry_automation_run,
@@ -42,6 +45,13 @@ def verify_cron_secret(request: Request) -> None:
         )
 
 
+def _needs_retry(run: AutomationRun) -> bool:
+    """A failed run, or one stuck RUNNING past its lock (the serverless request was killed), with attempts left."""
+    started = run.started_at if run.started_at.tzinfo else run.started_at.replace(tzinfo=timezone.utc)
+    stalled = run.status == "RUNNING" and datetime.now(timezone.utc) - started > RUNNING_LOCK_TTL
+    return (run.status == "FAILED" or stalled) and run.attempt_count < run.max_attempts
+
+
 @router.api_route("/weekly-edition", methods=["GET", "POST"])
 async def cron_weekly_edition(
     request: Request,
@@ -66,6 +76,18 @@ async def cron_poll_feeds(
     """Trigger RSS/Atom source polling and story clustering."""
     verify_cron_secret(request)
     result = await run_feed_poll_job(session=db, trigger_source="VERCEL_CRON")
+
+    # Unattended recovery: if this week's edition failed (e.g. too few verified stories at 05:00 Sunday),
+    # retry it after each daily poll until it publishes or exhausts its attempts.
+    week_key = f"weekly-edition-{get_week_sunday_ist().isoformat()}"
+    edition_run = (
+        await db.execute(select(AutomationRun).where(AutomationRun.idempotency_key == week_key))
+    ).scalar_one_or_none()
+    if edition_run and _needs_retry(edition_run):
+        result["edition_retry"] = await retry_automation_run(
+            session=db, run_id=edition_run.id, trigger_source="VERCEL_CRON_RETRY"
+        )
+
     http_status = 500 if result.get("status") == "failed" else 200
     return JSONResponse(content=result, status_code=http_status)
 

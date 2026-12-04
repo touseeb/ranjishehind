@@ -6,9 +6,10 @@ adversarial fact-audit, 7-point preflight gate, validated PDF rendering,
 persistent storage upload, and atomic database persistence.
 """
 from __future__ import annotations
+import asyncio
 import re
 import uuid
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timedelta, timezone
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -24,7 +25,9 @@ from app.editorial.scorer import score_cluster_heuristic
 from app.editorial.selector import select_edition_stories
 from app.editorial.urdu_writer import compose_urdu_article
 from app.editorial.edariya_writer import compose_edariya
-from app.editorial.auditor import audit_urdu_article
+from app.editorial.auditor import audit_article_heuristic
+from app.editorial.schemas import UrduArticleComposition
+from app.core.gemini_client import is_gemini_available
 from app.ingestion.feed_poller import poll_all_active_sources
 from app.research.pipeline import research_and_verify_clusters, persist_story_scores
 from app.publishing.preflight import run_preflight, PreflightResult
@@ -32,6 +35,21 @@ from app.publishing.pdf_renderer import render_edition_pdf_bytes
 from app.publishing.storage import upload_pdf
 
 IST = pytz.timezone("Asia/Kolkata")
+CANDIDATE_WINDOW = timedelta(days=7)
+DRAFT_CONCURRENCY = 5  # parallel Gemini drafts; sequential drafting of 15 stories can outlast a serverless request
+SENSITIVE_AUDIT_TAGS = ("Defamation risk", "Casualty figures", "Sensitive legal")
+DRAFT_BUDGET_SECONDS = 150  # stop waiting on slow drafts so the whole run fits one serverless request
+
+
+_INDIC_SCRIPTS = re.compile(r"[\u0900-\u0dff]")  # Devanagari..Sinhala: Gemini sometimes slips these into Urdu words
+
+
+def _is_mostly_urdu(text: str | None) -> bool:
+    if _INDIC_SCRIPTS.search(text or ""):
+        return False
+    letters = [ch for ch in (text or "") if ch.isalpha()]
+    urdu = sum(1 for ch in letters if "\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" or "\ufb50" <= ch <= "\ufeff")
+    return bool(letters) and urdu / len(letters) >= 0.6
 
 
 def _slugify(text: str) -> str:
@@ -123,12 +141,24 @@ async def publish_weekly_edition(
     # 2. Fetch candidate clusters & execute wired research + claim cross-verification
     _record_stage(run, "RESEARCH", "running", "Extracting and cross-verifying factual claims")
     if candidate_clusters is None:
+        already_published = (
+            select(PublishedArticle.cluster_id)
+            .join(EditionStory, EditionStory.article_id == PublishedArticle.id)
+            .join(Edition, Edition.id == EditionStory.edition_id)
+            .where(Edition.status == "PUBLISHED")
+        )
         result = await session.execute(
             select(StoryCluster)
-            .where(StoryCluster.is_archived.is_(False))
+            .where(
+                StoryCluster.is_archived.is_(False),
+                # A single-outlet story can never pass the 2-independent-source rule; don't let it crowd out the rest.
+                StoryCluster.source_diversity_count >= 2,
+                StoryCluster.last_article_at >= datetime.now(timezone.utc) - CANDIDATE_WINDOW,
+                StoryCluster.id.not_in(already_published),
+            )
             .options(selectinload(StoryCluster.claims))
             .order_by(StoryCluster.last_article_at.desc())
-            .limit(60)
+            .limit(200)
         )
         candidate_clusters = list(result.scalars().all())
 
@@ -194,35 +224,61 @@ async def publish_weekly_edition(
     compositions = []
     pdf_articles_data = []
     audit_warnings = 0
+    held_for_review = 0
+    undrafted = 0
 
+    plans = []
     for cluster in selected_clusters:
-        cid = str(cluster.id)
         c_claims_res = await session.execute(select(Claim).where(Claim.cluster_id == cluster.id))
-        claims = list(c_claims_res.scalars().all())
-        accredited_sources = research_summary.cluster_sources.get(cid) or []
-
         existing_art_res = await session.execute(
             select(PublishedArticle).where(PublishedArticle.cluster_id == cluster.id)
         )
-        existing_art = existing_art_res.scalar_one_or_none()
+        plans.append((cluster, list(c_claims_res.scalars().all()), existing_art_res.scalar_one_or_none()))
 
-        if existing_art and existing_art.reviewed_by_editor and existing_art.status == "APPROVED":
+    def editor_approved(art: PublishedArticle | None) -> bool:
+        return bool(art and art.reviewed_by_editor and art.status == "APPROVED")
+
+    drafting = asyncio.Semaphore(DRAFT_CONCURRENCY)
+
+    async def draft(cluster: StoryCluster, claims: list[Claim]):
+        # Composition and audit only read loaded attributes, so drafts can run concurrently on one session.
+        async with drafting:
+            sources = research_summary.cluster_sources.get(str(cluster.id)) or []
+            comp = await compose_urdu_article(cluster, claims, sources=sources)
+            # Heuristic audit only: Gemini's audit never changed what publishes (sensitivity holds come from these
+            # checks) yet doubled API calls past the free tier's 15/minute.
+            return comp, audit_article_heuristic(comp, claims, str(cluster.id))
+
+    tasks = [asyncio.create_task(draft(c, cl)) for c, cl, art in plans if not editor_approved(art)]
+    if tasks:
+        _, pending = await asyncio.wait(tasks, timeout=DRAFT_BUDGET_SECONDS)
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+    drafts = iter([None if t.cancelled() or t.exception() else t.result() for t in tasks])
+
+    for cluster, claims, existing_art in plans:
+        accredited_sources = research_summary.cluster_sources.get(str(cluster.id)) or []
+        if editor_approved(existing_art):
             pub_article = existing_art
-            from app.editorial.schemas import UrduArticleComposition
-            compositions.append(
-                UrduArticleComposition(
-                    headline_urdu=pub_article.headline_urdu,
-                    subheadline_urdu=pub_article.subheadline_urdu,
-                    body_urdu=pub_article.body_urdu,
-                    english_summary=pub_article.english_summary,
-                    key_takeaways_urdu=pub_article.key_takeaways_urdu or [],
-                    sources_cited=pub_article.sources_cited or accredited_sources,
-                    fact_check_summary=pub_article.fact_check_summary or {},
-                )
+            comp = UrduArticleComposition(
+                headline_urdu=pub_article.headline_urdu,
+                subheadline_urdu=pub_article.subheadline_urdu,
+                body_urdu=pub_article.body_urdu,
+                english_summary=pub_article.english_summary,
+                key_takeaways_urdu=pub_article.key_takeaways_urdu or [],
+                sources_cited=pub_article.sources_cited or accredited_sources,
+                fact_check_summary=pub_article.fact_check_summary or {},
             )
         else:
-            comp = await compose_urdu_article(cluster, claims, sources=accredited_sources)
-            audit = await audit_urdu_article(comp, claims, cid)
+            drafted = next(drafts)
+            if drafted is None or (
+                is_gemini_available() and not (_is_mostly_urdu(drafted[0].headline_urdu) and _is_mostly_urdu(drafted[0].body_urdu))
+            ):
+                # Gemini failed or ran out of time: its English template fallback must not run in the Urdu paper.
+                undrafted += 1
+                continue
+            comp, audit = drafted
             if not audit.article_passed:
                 audit_warnings += 1
                 logger.warning(
@@ -230,8 +286,7 @@ async def publish_weekly_edition(
                 )
 
             has_critical_sensitivity = any(
-                any(tag in issue for tag in ("Defamation risk", "Casualty figures", "Sensitive legal"))
-                for issue in audit.issues_found
+                any(tag in issue for tag in SENSITIVE_AUDIT_TAGS) for issue in audit.issues_found
             )
             needs_editor = require_human or has_critical_sensitivity
             art_status = "DRAFT" if needs_editor else "APPROVED"
@@ -278,8 +333,13 @@ async def publish_weekly_edition(
                 )
                 session.add(pub_article)
 
-            compositions.append(comp)
+            if has_critical_sensitivity and not require_human:
+                # Unattended mode: keep the flagged story as a DRAFT for an editor and publish the rest,
+                # instead of holding the whole edition for review.
+                held_for_review += 1
+                continue
 
+        compositions.append(comp)
         published_articles.append(pub_article)
         pdf_articles_data.append({
             "category": pub_article.category,
@@ -294,7 +354,8 @@ async def publish_weekly_edition(
         run,
         "WRITING_AUDIT",
         "completed",
-        f"Prepared {len(published_articles)} articles ({audit_warnings} audit flag(s))",
+        f"Prepared {len(published_articles)} articles ({audit_warnings} audit flag(s), {held_for_review} held for editor review, "
+        f"{undrafted} not drafted in Urdu)",
     )
 
     # 5. Compile Edariya & assemble Edition + 7-Point Preflight Gate
@@ -406,6 +467,8 @@ async def publish_weekly_edition(
         "stories_published": len(published_articles),
         "clusters_excluded": len(research_summary.rejected_clusters),
         "audit_warnings": audit_warnings,
+        "held_for_review": held_for_review,
+        "not_drafted": undrafted,
     }
     edition.status = "PUBLISHED"
     edition.published_at_ist = now_ist

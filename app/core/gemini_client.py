@@ -7,8 +7,11 @@ to deterministic heuristics when API key is missing or unavailable.
 from __future__ import annotations
 import asyncio
 import json
+import time
+from collections import deque
 from typing import Optional
 from google import genai
+from google.genai import errors as genai_errors
 from pydantic import BaseModel, Field
 from app.core.config import settings
 from app.editorial.schemas import UrduArticleComposition, EdariyaComposition, GoldfishAuditResult
@@ -34,6 +37,51 @@ def get_gemini_client() -> Optional[genai.Client]:
 def is_gemini_available() -> bool:
     """Check if Gemini client is configured and ready."""
     return bool(settings.GEMINI_API_KEY)
+
+
+GEMINI_TIMEOUT = 30.0  # an Urdu article takes ~12 s; the old 15 s limit timed out under load
+GEMINI_ATTEMPTS = 3
+_request_times: deque[float] = deque()
+
+
+async def _acquire_rate_slot() -> None:
+    """Stay under the key's requests-per-minute quota (free tier: 15) instead of failing with 429s."""
+    while True:
+        now = time.monotonic()
+        while _request_times and now - _request_times[0] >= 60:
+            _request_times.popleft()
+        if len(_request_times) < max(settings.GEMINI_REQUESTS_PER_MINUTE, 1):
+            _request_times.append(now)  # no await between check and append, so this is race-free in asyncio
+            return
+        await asyncio.sleep(60.1 - (now - _request_times[0]))
+
+
+def _is_transient(exc: Exception) -> bool:
+    if isinstance(exc, (asyncio.TimeoutError, genai_errors.ServerError)):
+        return True
+    return isinstance(exc, genai_errors.ClientError) and exc.code == 429
+
+
+async def _generate_json(client: genai.Client, prompt: str, schema: type[BaseModel], temperature: float) -> dict:
+    """Structured Gemini call that retries transient overload (503 "high demand", 429, timeouts)."""
+    for attempt in range(1, GEMINI_ATTEMPTS + 1):
+        await _acquire_rate_slot()
+        try:
+            response = await asyncio.wait_for(
+                asyncio.to_thread(
+                    client.models.generate_content,
+                    model=settings.GEMINI_MODEL,
+                    contents=prompt,
+                    config={"response_mime_type": "application/json", "response_schema": schema, "temperature": temperature},
+                ),
+                timeout=GEMINI_TIMEOUT,
+            )
+            return json.loads(response.text)
+        except Exception as exc:
+            if attempt == GEMINI_ATTEMPTS or not _is_transient(exc):
+                raise
+            logger.info(f"Gemini transient error ({type(exc).__name__}), retry {attempt}/{GEMINI_ATTEMPTS - 1}")
+            await asyncio.sleep(2 * attempt)
 
 
 class _GeminiUrduArticleResponse(BaseModel):
@@ -79,20 +127,7 @@ STORY DETAILS:
 """
 
     try:
-        response = await asyncio.wait_for(
-            asyncio.to_thread(
-                client.models.generate_content,
-                model=settings.GEMINI_MODEL,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": _GeminiUrduArticleResponse,
-                    "temperature": 0.2,
-                },
-            ),
-            timeout=15.0,
-        )
-        data = json.loads(response.text)
+        data = await _generate_json(client, prompt, _GeminiUrduArticleResponse, 0.2)
         return UrduArticleComposition(
             headline_urdu=data["headline_urdu"],
             subheadline_urdu=data.get("subheadline_urdu"),
@@ -141,20 +176,7 @@ WEEKLY STORIES OVERVIEW:
 """
 
     try:
-        response = await asyncio.wait_for(
-            asyncio.to_thread(
-                client.models.generate_content,
-                model=settings.GEMINI_MODEL,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": _GeminiEdariyaResponse,
-                    "temperature": 0.3,
-                },
-            ),
-            timeout=15.0,
-        )
-        data = json.loads(response.text)
+        data = await _generate_json(client, prompt, _GeminiEdariyaResponse, 0.3)
         return EdariyaComposition(
             title_urdu=data["title_urdu"],
             body_urdu=data["body_urdu"],
@@ -203,20 +225,7 @@ Body: {body_urdu}
 """
 
     try:
-        response = await asyncio.wait_for(
-            asyncio.to_thread(
-                client.models.generate_content,
-                model=settings.GEMINI_MODEL,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": _GeminiAuditResponse,
-                    "temperature": 0.0,
-                },
-            ),
-            timeout=15.0,
-        )
-        data = json.loads(response.text)
+        data = await _generate_json(client, prompt, _GeminiAuditResponse, 0.0)
         return GoldfishAuditResult(
             cluster_id=cluster_id,
             article_passed=data["article_passed"],

@@ -9,7 +9,7 @@ from app.core.database import AsyncSessionLocal, engine, Base
 from app.ingestion.extractor import extract_article_content
 from app.ingestion.deduplicator import clean_url, compute_simhash, is_near_duplicate
 from app.ingestion.clusterer import ClusterIndex, find_or_create_cluster, story_tokens
-from app.ingestion.feed_poller import poll_single_source, _outlet_tokens, _split_aggregator_title
+from app.ingestion.feed_poller import poll_single_source, _outlet_tokens, _split_aggregator_title, _ROUNDUP_RE
 from app.models.source import Source, RawArticle
 from app.models.cluster import StoryCluster
 
@@ -206,3 +206,15 @@ def test_aggregator_publisher_is_recognised_as_direct_outlet():
     assert any(_outlet_tokens(publisher) <= d or d <= _outlet_tokens(publisher) for d in direct)
     assert any(_outlet_tokens("BBC") <= d for d in direct)
     assert not any(_outlet_tokens("Hindustan Times") <= d or d <= _outlet_tokens("Hindustan Times") for d in direct)
+
+
+@pytest.mark.parametrize("title, is_roundup", [
+    ("India News Live Updates, 4 December 2026: Mamata Banerjee promises action", True),
+    ("HT Evening News Brief December 4: Amarinder Singh rejoins Congress", True),
+    ("PM Modi in Tirupati highlights: PM Modi, Andhra CM offer prayers", True),
+    ("LIVE: Parliament winter session begins", True),
+    ("Report highlights rising unemployment among graduates", False),
+    ("Ladakh registers voter turnout of 71.85% in eight hill councils", False),
+])
+def test_roundup_pages_are_recognised(title, is_roundup):
+    assert bool(_ROUNDUP_RE.search(title)) is is_roundup
