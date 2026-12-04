@@ -48,7 +48,12 @@ def main():
     parser.add_argument("--reset-password", action="store_true", help="Change the password of an existing user")
     args = parser.parse_args()
 
-    password = args.password or getpass.getpass("Password: ")
+    password = args.password
+    if not password:
+        password = getpass.getpass("Password: ")
+        if getpass.getpass("Repeat password: ") != password:
+            print("Error: Passwords do not match.")
+            sys.exit(1)
     if len(password) < 12:
         print("Error: Password must be at least 12 characters.")
         sys.exit(1)
