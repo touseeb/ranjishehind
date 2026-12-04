@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import IS_PRODUCTION
 from app.core.database import get_db
 from app.core.security import verify_password, create_access_token, decode_access_token
 from app.models.user import User
@@ -98,6 +99,7 @@ async def login_action(
         key="access_token",
         value=token,
         httponly=True,
+        secure=IS_PRODUCTION,
         samesite="lax",
         max_age=43200,  # 12 hours
     )

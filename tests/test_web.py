@@ -8,6 +8,8 @@ from app.core.database import AsyncSessionLocal, engine, Base
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim
 from app.models.edition import Edition, PublishedArticle, EditionStory
+from app.models.subscriber import CorrectionReport, Subscriber
+from sqlalchemy import select
 
 
 @pytest.fixture(scope="function", autouse=True)
@@ -143,3 +145,59 @@ async def test_published_edition_and_article_view():
         assert "پارلیمنٹ میں تاریخی معاشی اصلاحات منظور" in art_resp.text
         assert "Parliament voted with two-thirds majority" in art_resp.text
         assert "VERIFIED" in art_resp.text
+
+
+@pytest.mark.asyncio
+async def test_unapproved_content_is_not_public():
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as session:
+        cluster = StoryCluster(
+            canonical_title="Held For Review",
+            event_summary="Flagged for defamation risk.",
+            category="NATIONAL",
+            first_article_at=now,
+            last_article_at=now,
+        )
+        session.add(cluster)
+        await session.flush()
+        session.add(PublishedArticle(
+            cluster_id=cluster.id,
+            slug="held-for-review-0001",
+            category="NATIONAL",
+            status="DRAFT",
+            reviewed_by_editor=False,
+            headline_urdu="زیر جائزہ خبر",
+            body_urdu="یہ خبر ابھی مدیر کی منظوری کی منتظر ہے۔",
+            english_summary="Awaiting editor approval.",
+            published_at_ist=now,
+            updated_at_ist=now,
+        ))
+        session.add(Edition(edition_number=7, publish_date_ist=date.today(), status="PENDING_REVIEW"))
+        await session.commit()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.get("/article/held-for-review-0001")).status_code == 404
+        assert (await client.get("/edition/7")).status_code == 404
+        assert "held-for-review-0001" not in (await client.get("/sitemap.xml")).text
+
+
+
+@pytest.mark.asyncio
+async def test_correction_report_stored_and_subscription_unconfirmed():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.post(
+            "/corrections/submit",
+            data={"article_ref": "/article/x", "evidence": "Wrong figure.", "reporter_email": "Reader@Example.com"},
+            follow_redirects=True,
+        )
+        assert resp.status_code == 200
+        assert "sent to the editorial desk" in resp.text
+        await client.post("/subscribe", data={"email": "someone@example.com"})
+
+    async with AsyncSessionLocal() as session:
+        report = (await session.execute(select(CorrectionReport))).scalar_one()
+        assert report.reporter_email == "reader@example.com"
+        sub = (await session.execute(select(Subscriber))).scalar_one()
+        assert sub.is_confirmed is False

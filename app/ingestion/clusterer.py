@@ -2,7 +2,7 @@ import uuid
 import re
 from datetime import datetime, timezone, timedelta
 from typing import Optional
-from sqlalchemy import select, and_, desc
+from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cluster import StoryCluster, ClusterArticle
 from app.models.source import RawArticle
@@ -80,7 +80,7 @@ async def find_or_create_cluster(
     Uses deterministic token overlap and metadata matching.
     """
     now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=5)
+    cutoff = now - timedelta(days=7)
     
     assigned_category = category or classify_category(raw_article.title, raw_article.content_clean)
 
@@ -119,8 +119,20 @@ async def find_or_create_cluster(
             similarity_score=round(best_score, 3),
         )
         session.add(link)
+        await session.flush()
+
+        # Recompute distinct source count for accurate multi-source diversity tracking
+        div_stmt = (
+            select(func.count(func.distinct(RawArticle.source_id)))
+            .join(ClusterArticle, ClusterArticle.raw_article_id == RawArticle.id)
+            .where(ClusterArticle.cluster_id == best_cluster.id)
+        )
+        distinct_sources = (await session.execute(div_stmt)).scalar() or 1
+        best_cluster.source_diversity_count = max(distinct_sources, 1)
+
         logger.info(
-            f"Attached article '{raw_article.title[:40]}...' to cluster '{best_cluster.canonical_title[:40]}' (Score: {best_score:.2f})"
+            f"Attached article '{raw_article.title[:40]}...' to cluster '{best_cluster.canonical_title[:40]}' "
+            f"(Score: {best_score:.2f}, Sources: {best_cluster.source_diversity_count})"
         )
         return best_cluster, False
     else:

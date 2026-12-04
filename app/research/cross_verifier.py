@@ -125,12 +125,14 @@ def verify_claims_heuristic(
         )
 
     verified_count = sum(1 for r in results if r.veracity == ClaimVeracity.VERIFIED)
+    disputed_count = sum(1 for r in results if r.veracity == ClaimVeracity.DISPUTED)
     verified_ratio = verified_count / max(len(results), 1)
+    is_safe = (disputed_count == 0) and (verified_count >= 1 and verified_ratio >= 0.25)
 
     return FactCheckManifest(
         cluster_id=str(claims[0].cluster_id) if claims else "",
         overall_reliability_score=round(verified_ratio, 2),
-        is_safe_to_publish=verified_ratio >= 0.50 or verified_count >= 1,
+        is_safe_to_publish=is_safe,
         audited_claims=results,
     )
 

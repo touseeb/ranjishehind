@@ -58,3 +58,19 @@ class Correction(Base):
     announced_at_ist: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     article: Mapped["PublishedArticle"] = relationship("PublishedArticle", back_populates="corrections")
+
+
+class CorrectionReport(Base):
+    """Reader-submitted factual review request, shown to editors on the admin dashboard."""
+    __tablename__ = "correction_reports"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), primary_key=True, default=get_uuid
+    )
+    article_ref: Mapped[str] = mapped_column(String(500), nullable=False)
+    evidence: Mapped[str] = mapped_column(Text, nullable=False)
+    reporter_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    reporter_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )

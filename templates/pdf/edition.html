@@ -91,6 +91,7 @@
     margin-bottom: 3mm;
   }
   .edariya-body {
+    white-space: pre-line;
     font-size: 11pt;
     line-height: 1.9;
   }
@@ -137,6 +138,7 @@
   }
 
   .article-body {
+    white-space: pre-line;
     font-size: 10.5pt;
     line-height: 1.85;
     text-align: justify;
@@ -182,7 +184,7 @@
 {% if edariya_urdu %}
 <div class="edariya">
   <div class="edariya-title">اداریہ</div>
-  <div class="edariya-body">{{ edariya_urdu | replace('\n', '<br>') }}</div>
+  <div class="edariya-body">{{ edariya_urdu }}</div>
 </div>
 {% endif %}
 
@@ -195,7 +197,7 @@
     {% if article.subheadline_urdu %}
     <div class="article-subheadline">{{ article.subheadline_urdu }}</div>
     {% endif %}
-    <div class="article-body">{{ article.body_urdu | replace('\n', '<br>') }}</div>
+    <div class="article-body">{{ article.body_urdu }}</div>
     {% if article.sources_cited %}
     <div class="article-sources">Sources: {{ article.sources_cited | join(', ') }}</div>
     {% endif %}

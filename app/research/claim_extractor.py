@@ -6,6 +6,7 @@ without any artificial intelligence or external API dependencies.
 from __future__ import annotations
 import re
 from typing import Optional
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim
@@ -100,9 +101,18 @@ async def extract_claims_for_cluster(
         return []
 
     manifest = extract_claims_heuristic(articles)
-    saved_claims: list[Claim] = []
+    existing_res = await session.execute(select(Claim).where(Claim.cluster_id == cluster.id))
+    existing_claims = list(existing_res.scalars().all())
+    existing_texts = {c.claim_text.strip() for c in existing_claims}
+
+    saved_claims: list[Claim] = list(existing_claims)
+    new_count = 0
 
     for item in manifest.atomic_claims:
+        if item.claim_statement.strip() in existing_texts:
+            continue
+        existing_texts.add(item.claim_statement.strip())
+
         # Check sensitivity
         flags = evaluate_claim_sensitivities(item.claim_statement, item.source_sentence or "")
         is_sensitive = len(flags) > 0
@@ -119,7 +129,8 @@ async def extract_claims_for_cluster(
         )
         session.add(claim_record)
         saved_claims.append(claim_record)
+        new_count += 1
 
     await session.commit()
-    logger.info(f"Extracted {len(saved_claims)} deterministic claims for cluster '{cluster.canonical_title[:40]}'")
+    logger.info(f"Extracted {new_count} new deterministic claims ({len(saved_claims)} total) for cluster '{cluster.canonical_title[:40]}'")
     return saved_claims

@@ -1,4 +1,5 @@
 import asyncio
+from calendar import timegm
 from datetime import datetime, timezone
 import httpx
 import feedparser
@@ -66,6 +67,13 @@ async def poll_single_source(session: AsyncSession, source: Source, http_client:
                 logger.debug(f"Skipping near-duplicate article: {title}")
                 continue
 
+            parsed_pub = getattr(entry, "published_parsed", None) or getattr(entry, "updated_parsed", None)
+            published_at = (
+                datetime.fromtimestamp(timegm(parsed_pub), tz=timezone.utc)
+                if parsed_pub
+                else datetime.now(timezone.utc)
+            )
+
             raw_article = RawArticle(
                 source_id=source.id,
                 url=cleaned_link,
@@ -74,7 +82,7 @@ async def poll_single_source(session: AsyncSession, source: Source, http_client:
                 content_raw=content_raw,
                 content_clean=body_clean,
                 simhash_64=simhash_val,
-                published_at_source=datetime.now(timezone.utc),
+                published_at_source=published_at,
             )
             session.add(raw_article)
             await session.flush()

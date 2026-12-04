@@ -39,6 +39,7 @@ _BODY_TEMPLATE = """\
 def compose_urdu_article_draft(
     cluster: StoryCluster,
     claims: list[Claim],
+    sources: list[str] | None = None,
 ) -> UrduArticleComposition:
     """Deterministically compose an editorial Urdu draft from verified evidence for human review."""
     verified = [c for c in claims if c.veracity in ("VERIFIED", "UNVERIFIED")]
@@ -56,7 +57,7 @@ def compose_urdu_article_draft(
         claims_lines = f"• {cluster.event_summary or 'تفصیلات کا انتظار ہے۔'}"
         takeaways = [f"خبر: {cluster.canonical_title[:80]}"]
 
-    sources_cited = list({str(c.cluster_id)[:8] for c in verified}) or ["قومی خبر رساں ایجنسیاں"]
+    sources_cited = [s for s in (sources or []) if s] or ["قومی خبر رساں ایجنسیاں"]
 
     lead = f"موصولہ اطلاعات کے مطابق، {cluster.canonical_title} کے سلسلے میں اہم پیش رفت سامنے آئی ہے۔"
     event_details = cluster.event_summary or "واقعے کے بنیادی محرکات اور شواہد کی جانچ پڑتال مکمل کی جا رہی ہے۔"
@@ -87,8 +88,10 @@ from app.core.gemini_client import generate_urdu_article_gemini, is_gemini_avail
 async def compose_urdu_article(
     cluster: StoryCluster,
     claims: list[Claim],
+    sources: list[str] | None = None,
 ) -> UrduArticleComposition:
     """Produce Urdu article draft for human editorial approval using Gemini with deterministic fallback."""
+    resolved_sources = [s for s in (sources or []) if s] or ["پی ٹی آئی", "یو این آئی", "سرکاری خبر رساں ایجنسیاں"]
     if is_gemini_available():
         claims_texts = [c.claim_text for c in claims if c.claim_text]
         gemini_result = await generate_urdu_article_gemini(
@@ -96,12 +99,12 @@ async def compose_urdu_article(
             event_summary=cluster.event_summary or "",
             category=cluster.category or "NATIONAL",
             claims=claims_texts,
-            sources=["پی ٹی آئی", "یو این آئی", "سرکاری خبر رساں ایجنسیاں"],
+            sources=resolved_sources,
         )
         if gemini_result is not None:
             return gemini_result
 
-    return compose_urdu_article_draft(cluster, claims)
+    return compose_urdu_article_draft(cluster, claims, sources=sources)
 
 
 # Backward-compatible alias

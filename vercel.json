@@ -9,10 +9,19 @@
           "templates/**",
           "static/**",
           "app/**",
-          "ranjish.db",
           "editions_pdf/**"
         ]
       }
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/poll-feeds",
+      "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/cron/weekly-edition",
+      "schedule": "30 23 * * 6"
     }
   ],
   "routes": [

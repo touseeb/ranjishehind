@@ -34,6 +34,10 @@ class Edition(Base):
     editorial_intro_english_brief: Mapped[str | None] = mapped_column(Text, nullable=True)
     pdf_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     pdf_checksum: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pdf_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    storage_provider: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True, index=True)
+    verification_summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

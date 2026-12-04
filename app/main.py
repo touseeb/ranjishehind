@@ -1,7 +1,6 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
 from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from loguru import logger
@@ -10,16 +9,16 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.core.database import engine, Base, get_db, AsyncSessionLocal
-from app.ingestion.feed_poller import poll_all_active_sources
-from app.publishing.publisher import publish_weekly_edition
+from app.publishing.automation import run_feed_poll_job, run_weekly_edition_job
 from app.publishing.scheduler import build_scheduler
+from app.publishing.storage import vercel_oidc_token
 
 
 async def scheduled_feed_polling():
     async with AsyncSessionLocal() as session:
         try:
             logger.info("Executing scheduled feed polling cycle...")
-            await poll_all_active_sources(session)
+            await run_feed_poll_job(session, trigger_source="SCHEDULER")
         except Exception as e:
             logger.error(f"Scheduled feed polling failed: {e}")
 
@@ -28,7 +27,7 @@ async def scheduled_weekly_publishing():
     async with AsyncSessionLocal() as session:
         try:
             logger.info("Executing scheduled weekly edition publishing cycle (Sunday 05:00 AM IST)...")
-            await publish_weekly_edition(session)
+            await run_weekly_edition_job(session, trigger_source="SCHEDULER", poll_feeds=True)
         except Exception as e:
             logger.error(f"Scheduled weekly publishing failed: {e}")
 
@@ -78,13 +77,11 @@ app = FastAPI(
     redoc_url="/api/redoc" if settings.DEBUG else None,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@app.middleware("http")
+async def capture_vercel_oidc_token(request, call_next):
+    vercel_oidc_token.set(request.headers.get("x-vercel-oidc-token"))
+    return await call_next(request)
+
 
 # Ensure static directories exist if filesystem is writable
 try:
@@ -109,10 +106,12 @@ if EDITIONS_DIR.exists():
 from app.web.routes_public import router as public_router
 from app.web.routes_auth import router as auth_router
 from app.web.routes_admin import router as admin_router
+from app.web.routes_cron import router as cron_router
 
 app.include_router(public_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(cron_router)
 
 
 @app.get("/api/health")
