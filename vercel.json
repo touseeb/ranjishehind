@@ -3,7 +3,25 @@
   "builds": [
     {
       "src": "api/index.py",
-      "use": "@vercel/python"
+      "use": "@vercel/python",
+      "config": {
+        "includeFiles": [
+          "templates/**",
+          "static/**",
+          "app/**",
+          "editions_pdf/**"
+        ]
+      }
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/poll-feeds",
+      "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/cron/weekly-edition",
+      "schedule": "30 23 * * 6"
     }
   ],
   "routes": [

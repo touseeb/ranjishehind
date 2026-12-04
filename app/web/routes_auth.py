@@ -8,13 +8,16 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import IS_PRODUCTION
 from app.core.database import get_db
 from app.core.security import verify_password, create_access_token, decode_access_token
 from app.models.user import User
 from loguru import logger
 
 router = APIRouter(prefix="/admin", tags=["auth"])
-TEMPLATES_DIR = Path(__file__).parent.parent.parent / "templates"
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
+if not TEMPLATES_DIR.exists():
+    TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
@@ -96,6 +99,7 @@ async def login_action(
         key="access_token",
         value=token,
         httponly=True,
+        secure=IS_PRODUCTION,
         samesite="lax",
         max_age=43200,  # 12 hours
     )

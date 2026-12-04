@@ -5,6 +5,7 @@ and adversarial editorial auditing powered by Gemini, with graceful fallback
 to deterministic heuristics when API key is missing or unavailable.
 """
 from __future__ import annotations
+import asyncio
 import json
 from typing import Optional
 from google import genai
@@ -78,14 +79,18 @@ STORY DETAILS:
 """
 
     try:
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_schema": _GeminiUrduArticleResponse,
-                "temperature": 0.2,
-            },
+        response = await asyncio.wait_for(
+            asyncio.to_thread(
+                client.models.generate_content,
+                model=settings.GEMINI_MODEL,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": _GeminiUrduArticleResponse,
+                    "temperature": 0.2,
+                },
+            ),
+            timeout=15.0,
         )
         data = json.loads(response.text)
         return UrduArticleComposition(
@@ -136,14 +141,18 @@ WEEKLY STORIES OVERVIEW:
 """
 
     try:
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_schema": _GeminiEdariyaResponse,
-                "temperature": 0.3,
-            },
+        response = await asyncio.wait_for(
+            asyncio.to_thread(
+                client.models.generate_content,
+                model=settings.GEMINI_MODEL,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": _GeminiEdariyaResponse,
+                    "temperature": 0.3,
+                },
+            ),
+            timeout=15.0,
         )
         data = json.loads(response.text)
         return EdariyaComposition(
@@ -194,14 +203,18 @@ Body: {body_urdu}
 """
 
     try:
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_schema": _GeminiAuditResponse,
-                "temperature": 0.0,
-            },
+        response = await asyncio.wait_for(
+            asyncio.to_thread(
+                client.models.generate_content,
+                model=settings.GEMINI_MODEL,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": _GeminiAuditResponse,
+                    "temperature": 0.0,
+                },
+            ),
+            timeout=15.0,
         )
         data = json.loads(response.text)
         return GoldfishAuditResult(

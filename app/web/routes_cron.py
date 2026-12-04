@@ -1,0 +1,99 @@
+"""Protected Vercel Cron endpoints for scheduled ingestion, weekly publishing, and retry."""
+from __future__ import annotations
+import hmac
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import select, desc
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.models.automation import AutomationRun
+from app.publishing.automation import (
+    run_weekly_edition_job,
+    run_feed_poll_job,
+    retry_automation_run,
+)
+
+router = APIRouter(prefix="/api/cron", tags=["cron"])
+
+
+def verify_cron_secret(request: Request) -> None:
+    """Authenticate Vercel Cron or external scheduler requests using CRON_SECRET."""
+    expected = (settings.CRON_SECRET or "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="CRON_SECRET is not configured.",
+        )
+
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing Bearer authorization token.",
+        )
+
+    provided = auth_header[len("Bearer "):].strip()
+    if not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid cron authorization token.",
+        )
+
+
+@router.api_route("/weekly-edition", methods=["GET", "POST"])
+async def cron_weekly_edition(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Trigger idempotent weekly edition discovery, research, verification, PDF upload, and publishing."""
+    verify_cron_secret(request)
+    result = await run_weekly_edition_job(
+        session=db,
+        trigger_source="VERCEL_CRON",
+        poll_feeds=True,
+    )
+    http_status = 500 if result.get("status") == "failed" else 200
+    return JSONResponse(content=result, status_code=http_status)
+
+
+@router.api_route("/poll-feeds", methods=["GET", "POST"])
+async def cron_poll_feeds(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Trigger RSS/Atom source polling and story clustering."""
+    verify_cron_secret(request)
+    result = await run_feed_poll_job(session=db, trigger_source="VERCEL_CRON")
+    http_status = 500 if result.get("status") == "failed" else 200
+    return JSONResponse(content=result, status_code=http_status)
+
+
+@router.api_route("/retry-failed", methods=["GET", "POST"])
+async def cron_retry_failed(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Safely resume the most recent failed automation run if within retry budget."""
+    verify_cron_secret(request)
+    res = await db.execute(
+        select(AutomationRun)
+        .where(
+            AutomationRun.status == "FAILED",
+            AutomationRun.attempt_count < AutomationRun.max_attempts,
+        )
+        .order_by(desc(AutomationRun.started_at))
+        .limit(1)
+    )
+    failed_run = res.scalar_one_or_none()
+    if not failed_run:
+        return JSONResponse(content={"status": "no_failed_runs"}, status_code=200)
+
+    result = await retry_automation_run(
+        session=db,
+        run_id=failed_run.id,
+        trigger_source="VERCEL_CRON_RETRY",
+    )
+    http_status = 500 if result.get("status") == "failed" else 200
+    return JSONResponse(content=result, status_code=http_status)

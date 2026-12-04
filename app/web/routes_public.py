@@ -14,12 +14,14 @@ from app.core.database import get_db
 from app.models.edition import Edition, PublishedArticle, EditionStory
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim
-from app.models.subscriber import Subscriber, Correction
+from app.models.subscriber import Subscriber, Correction, CorrectionReport
 from loguru import logger
 import pytz
 
 router = APIRouter(tags=["public"])
-TEMPLATES_DIR = Path(__file__).parent.parent.parent / "templates"
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
+if not TEMPLATES_DIR.exists():
+    TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 IST = pytz.timezone("Asia/Kolkata")
 
@@ -58,7 +60,10 @@ async def home_broadsheet(request: Request, db: AsyncSession = Depends(get_db)):
 async def view_edition(edition_number: int, request: Request, db: AsyncSession = Depends(get_db)):
     """Render a specific historical edition broadsheet."""
     result = await db.execute(
-        select(Edition).where(Edition.edition_number == edition_number)
+        select(Edition).where(
+            Edition.edition_number == edition_number,
+            Edition.status == "PUBLISHED",
+        )
     )
     edition = result.scalar_one_or_none()
     if not edition:
@@ -84,7 +89,10 @@ async def view_edition(edition_number: int, request: Request, db: AsyncSession =
 async def view_article(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
     """Render single article reading view with evidence and fact-checks."""
     result = await db.execute(
-        select(PublishedArticle).where(PublishedArticle.slug == slug)
+        select(PublishedArticle).where(
+            PublishedArticle.slug == slug,
+            PublishedArticle.status == "APPROVED",
+        )
     )
     article = result.scalar_one_or_none()
     if not article:
@@ -145,6 +153,7 @@ async def view_archive(
 async def view_corrections(
     request: Request,
     report: str | None = None,
+    submitted: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
     """Transparent corrections ledger."""
@@ -158,31 +167,32 @@ async def view_corrections(
     return templates.TemplateResponse(
         request=request,
         name="public/corrections.html",
-        context={"corrections": corrections, "article_ref": report},
-    )
-
-
-@router.post("/corrections/submit", response_class=HTMLResponse)
-async def submit_correction(
-    request: Request,
-    article_ref: str = Form(...),
-    evidence: str = Form(...),
-    reporter_name: str | None = Form(None),
-    reporter_email: str = Form(...),
-    db: AsyncSession = Depends(get_db),
-):
-    """Receive public factual correction report."""
-    logger.info(
-        f"Correction submitted by {reporter_email} for '{article_ref}': {evidence[:100]}..."
-    )
-    return templates.TemplateResponse(
-        request=request,
-        name="public/corrections.html",
         context={
-            "corrections": [],
-            "message": "Thank you. Your factual review request has been logged and assigned to the editorial verification desk.",
+            "corrections": corrections,
+            "article_ref": report,
+            "message": "Thank you. Your review request has been sent to the editorial desk." if submitted else None,
         },
     )
+
+
+@router.post("/corrections/submit")
+async def submit_correction(
+    article_ref: str = Form(..., max_length=500),
+    evidence: str = Form(..., max_length=10000),
+    reporter_name: str | None = Form(None, max_length=200),
+    reporter_email: str = Form(..., max_length=255),
+    db: AsyncSession = Depends(get_db),
+):
+    """Store a public factual correction report for editorial review."""
+    db.add(CorrectionReport(
+        article_ref=article_ref.strip(),
+        evidence=evidence.strip(),
+        reporter_name=(reporter_name or "").strip() or None,
+        reporter_email=reporter_email.strip().lower(),
+    ))
+    await db.commit()
+    logger.info(f"Correction report received for '{article_ref[:100]}'")
+    return RedirectResponse(url="/corrections?submitted=true", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/subscribe", response_class=HTMLResponse)
@@ -220,16 +230,18 @@ async def handle_subscription(
         existing = res.scalar_one_or_none()
 
     if existing:
-        existing.is_active = True
-        existing.is_confirmed = True
-        await db.commit()
+        if not existing.is_active:
+            existing.is_active = True
+            # Anyone can submit this form, so a re-subscribed address must be confirmed again by its owner.
+            existing.is_confirmed = False
+            await db.commit()
         msg = "Your subscription is active! You will receive upcoming editions."
     else:
         new_sub = Subscriber(
             email=email_clean,
             whatsapp_number=phone_clean,
             channel="WHATSAPP" if (phone_clean and not email_clean) else "EMAIL",
-            is_confirmed=True,
+            is_confirmed=False,  # confirmation must come from the address owner before any delivery
             is_active=True,
         )
         db.add(new_sub)
@@ -265,6 +277,7 @@ async def sitemap_xml(request: Request, db: AsyncSession = Depends(get_db)):
     # Fetch published articles
     res = await db.execute(
         select(PublishedArticle.slug, PublishedArticle.updated_at_ist)
+        .where(PublishedArticle.status == "APPROVED")
         .order_by(desc(PublishedArticle.updated_at_ist))
         .limit(500)
     )
