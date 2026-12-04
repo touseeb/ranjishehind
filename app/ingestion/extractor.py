@@ -2,6 +2,7 @@ from typing import Optional
 from dataclasses import dataclass
 from datetime import datetime
 import trafilatura
+from bs4 import BeautifulSoup
 from loguru import logger
 
 
@@ -36,10 +37,10 @@ def extract_article_content(html: str, fallback_title: str = "") -> ExtractedCon
     except Exception as e:
         logger.warning(f"Trafilatura extraction failed, falling back to simple parser: {e}")
 
-    # Fallback to direct text if trafilatura fails
+    # Feed summaries are often HTML fragments trafilatura rejects; keep their plain text, not the markup.
     return ExtractedContent(
         title=fallback_title,
-        body_text=html[:2000],
+        body_text=BeautifulSoup(html or "", "html.parser").get_text(" ", strip=True)[:2000],
         author=None,
         date=None,
         language="en",

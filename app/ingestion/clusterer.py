@@ -1,7 +1,7 @@
-import uuid
+import math
 import re
+from collections import Counter
 from datetime import datetime, timezone, timedelta
-from typing import Optional
 from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cluster import StoryCluster, ClusterArticle
@@ -58,57 +58,115 @@ def classify_category(title: str, text: str = "", default_category: str = "NATIO
     return best_cat if best_matches >= 1 else default_category
 
 
-def compute_text_similarity(text1: str, text2: str) -> float:
-    """Compute word token Jaccard similarity between two texts."""
-    words1 = set(re.findall(r"\w+", text1.lower()))
-    words2 = set(re.findall(r"\w+", text2.lower()))
-    if not words1 or not words2:
-        return 0.0
-    intersection = words1.intersection(words2)
-    union = words1.union(words2)
-    return len(intersection) / len(union)
+MATCH_WINDOW = timedelta(days=4)
+# TF-IDF cosine thresholds, calibrated on real cross-outlet headline pairs (The Hindu, Indian Express,
+# BBC, Google News; Dec 2026): 9 true matches, 0 false ones. The old title Jaccard found 6 pairs, 2 wrong.
+MATCH_THRESHOLD = 0.38
+FIGURE_MATCH_THRESHOLD = 0.18  # when both stories cite the same specific figure (71.85%, 6,000)
+
+_STOPWORDS = frozenset("""
+a an the of in on at to for from by with and or but is are was were be been being as it its this that these those
+after before over under into about against between during amid says said say see will would can could may might has
+have had not no new news live updates update latest today day week year years than more most also just how why what
+who when where which while his her their our your he she they we you them him me my us all any some up out off down
+per via vs
+january february march april may june july august september october november december
+monday tuesday wednesday thursday friday saturday sunday
+""".split())  # dates say when, not which event: "session ... December" alone must not merge stories
+_TOKEN_RE = re.compile(r"\d+(?:[.,]\d+)*|[a-z]+")
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def story_tokens(title: str, summary: str = "") -> list[str]:
+    """Content words of a headline plus the first 40 words of its summary, for story matching."""
+    lead = " ".join(_TAG_RE.sub(" ", summary or "").split()[:40])
+    words = []
+    for w in _TOKEN_RE.findall(f"{title} {lead}".lower().replace("\u2019", "'")):
+        if w in _STOPWORDS or (len(w) < 3 and not w[0].isdigit()):
+            continue
+        if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):
+            w = w[:-1]  # fold plurals: "flights" ~ "flight"
+        words.append(w)
+    return words
+
+
+def _is_specific_figure(token: str) -> bool:
+    """Numbers like 71.85 or 6,000 identify a story; years and day-of-month numbers don't."""
+    if not token[0].isdigit():
+        return False
+    if "." in token or "," in token:
+        return True
+    return len(token) >= 3 and not 1900 <= int(token) <= 2100
+
+
+class ClusterIndex:
+    """TF-IDF view of recent story clusters; build once per poll and reuse for every article.
+
+    Rare shared words (names, places, figures) count far more than common ones, so different
+    outlets' wording of the same event matches while unrelated stories sharing "Congress" or
+    "December" do not.
+    """
+
+    def __init__(self, clusters: list[StoryCluster]):
+        self._bags: dict = {}
+        self._df: Counter = Counter()
+        for cluster in clusters:
+            self.add(cluster)
+
+    def add(self, cluster: StoryCluster) -> None:
+        bag = Counter(story_tokens(cluster.canonical_title, cluster.event_summary or ""))
+        self._bags[cluster.id] = (cluster, bag)
+        self._df.update(bag.keys())
+
+    def best_match(self, tokens: list[str]) -> tuple[StoryCluster | None, float]:
+        query = Counter(tokens)
+        if not query:
+            return None, 0.0
+        n = len(self._bags) + 1
+
+        def idf(t: str) -> float:
+            return math.log((n + 1) / (self._df[t] + (t in query) + 1)) + 1
+
+        q = {t: c * idf(t) for t, c in query.items()}
+        q_norm = math.sqrt(sum(w * w for w in q.values()))
+        best, best_score = None, 0.0
+        for cluster, bag in self._bags.values():
+            shared = query.keys() & bag.keys()
+            if len(shared) < 2:
+                continue
+            b = {t: c * idf(t) for t, c in bag.items()}
+            score = sum(q[t] * b[t] for t in shared) / (q_norm * math.sqrt(sum(w * w for w in b.values())))
+            threshold = FIGURE_MATCH_THRESHOLD if any(_is_specific_figure(t) for t in shared) else MATCH_THRESHOLD
+            if score >= threshold and score > best_score:
+                best, best_score = cluster, score
+        return best, best_score
+
+
+async def load_cluster_index(session: AsyncSession) -> ClusterIndex:
+    cutoff = datetime.now(timezone.utc) - MATCH_WINDOW
+    result = await session.execute(
+        select(StoryCluster)
+        .where(StoryCluster.last_article_at >= cutoff)
+        .order_by(desc(StoryCluster.last_article_at))
+        .limit(1000)
+    )
+    return ClusterIndex(list(result.scalars().all()))
 
 
 async def find_or_create_cluster(
     session: AsyncSession,
     raw_article: RawArticle,
     category: str | None = None,
-    similarity_threshold: float = 0.35,
+    index: ClusterIndex | None = None,
 ) -> tuple[StoryCluster, bool]:
-    """Find matching story cluster within the last 5 days or create a new cluster.
-
-    Uses deterministic token overlap and metadata matching.
-    """
+    """Attach an article to the matching recent story cluster, or start a new cluster."""
     now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=7)
-    
+    if index is None:
+        index = await load_cluster_index(session)
     assigned_category = category or classify_category(raw_article.title, raw_article.content_clean)
+    best_cluster, best_score = index.best_match(story_tokens(raw_article.title, raw_article.content_clean or ""))
 
-    # Query recent clusters
-    stmt = (
-        select(StoryCluster)
-        .where(StoryCluster.last_article_at >= cutoff)
-        .order_by(desc(StoryCluster.last_article_at))
-        .limit(50)
-    )
-    result = await session.execute(stmt)
-    recent_clusters = result.scalars().all()
-
-    best_cluster: Optional[StoryCluster] = None
-    best_score: float = 0.0
-
-    for cluster in recent_clusters:
-        # Compare titles
-        title_sim = compute_text_similarity(raw_article.title, cluster.canonical_title)
-        # Extra bonus if categories match
-        cat_bonus = 0.10 if cluster.category == assigned_category else 0.0
-        score = title_sim + cat_bonus
-
-        if score > best_score:
-            best_score = score
-            best_cluster = cluster
-
-    if best_cluster and best_score >= similarity_threshold:
+    if best_cluster:
         # Attach to existing cluster
         best_cluster.last_article_at = raw_article.published_at_source or now
         best_cluster.article_count += 1
@@ -155,5 +213,6 @@ async def find_or_create_cluster(
             similarity_score=1.000,
         )
         session.add(link)
+        index.add(new_cluster)
         logger.info(f"Created new cluster '{new_cluster.canonical_title[:40]}...' [{assigned_category}].")
         return new_cluster, True

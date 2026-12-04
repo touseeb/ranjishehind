@@ -1,3 +1,6 @@
+import json
+import uuid
+from pathlib import Path
 import pytest
 import respx
 from httpx import Response
@@ -5,8 +8,8 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal, engine, Base
 from app.ingestion.extractor import extract_article_content
 from app.ingestion.deduplicator import clean_url, compute_simhash, is_near_duplicate
-from app.ingestion.clusterer import compute_text_similarity, find_or_create_cluster
-from app.ingestion.feed_poller import poll_single_source
+from app.ingestion.clusterer import ClusterIndex, find_or_create_cluster, story_tokens
+from app.ingestion.feed_poller import poll_single_source, _outlet_tokens, _split_aggregator_title
 from app.models.source import Source, RawArticle
 from app.models.cluster import StoryCluster
 
@@ -140,3 +143,66 @@ async def test_mocked_feed_polling():
         art = (await session.execute(stmt)).scalar_one_or_none()
         assert art is not None
         assert "Cabinet Approves Landmark" in art.title
+
+
+# Real headlines and summaries from The Hindu, Indian Express, BBC and Google News, captured 2026-12-04.
+HEADLINES = json.loads((Path(__file__).parent / "data" / "headlines_2026-12-04.json").read_text())
+
+
+def _match_against_rest(title: str) -> str | None:
+    query = next(h for h in HEADLINES if h["title"] == title)
+    index = ClusterIndex([
+        StoryCluster(id=uuid.uuid4(), canonical_title=h["title"], event_summary=h["summary"])
+        for h in HEADLINES if h is not query
+    ])
+    match, _ = index.best_match(story_tokens(query["title"], query["summary"]))
+    return match.canonical_title if match else None
+
+
+@pytest.mark.parametrize("query, accepted", [
+    ("Emergency at Russia's main nuclear research centre leaves five dead",
+     {"Five killed in explosion at Russian nuclear centre, officials say",
+      "What we know about deadly accident at Russian nuclear centre"}),
+    ("India's SpiceJet to halt scheduled flights for six days amid cash crunch",
+     {"SpiceJet announces \u2018temporary pause\u2019 in flight services"}),
+    ("US job market shrinks as economy loses 6,000 jobs",
+     {"Surprise 6,000 fall in US jobs in November ahead of Fed rate decision"}),
+    ("Parliament to reconvene for winter session from December 21-30 | India News",
+     {"Extended Monsoon Session prorogued, 10-day Winter Session from December 21"}),
+])
+def test_same_event_from_different_outlets_is_matched(query, accepted):
+    assert _match_against_rest(query) in accepted
+
+
+def test_state_assembly_session_is_not_merged_with_parliament_session():
+    # Regression from a live replay: before Google News' copy arrived, Indian Express' winter-session
+    # story matched The Hindu's Assam assembly story on "session ... December" alone.
+    query = next(h for h in HEADLINES if h["title"].startswith("Extended Monsoon Session prorogued"))
+    pool = [h for h in HEADLINES if h is not query and not h["title"].startswith("Parliament to reconvene")]
+    index = ClusterIndex([StoryCluster(id=uuid.uuid4(), canonical_title=h["title"], event_summary=h["summary"]) for h in pool])
+    match, _ = index.best_match(story_tokens(query["title"], query["summary"]))
+    assert match is None or not match.canonical_title.startswith("Assam session advanced")
+
+
+def test_shared_specific_figure_matches_differently_worded_headlines():
+    match = _match_against_rest("\u2018Historic turnout\u2019: Ladakh polls see 71.85% voting, now over to December 6")
+    assert match and match.startswith("Ladakh registers voter turnout of 71.85%")
+
+
+@pytest.mark.parametrize("query, must_not_match", [
+    ("Election Commission set to visit Manipur on December 10-11",
+     "PM Modi to visit Canada on December 11-12 to seal trade deal"),
+    ("\u2018Many were happy to see Modi lose in April\u2019: PM\u2019s Rajya Sabha address on delimitation | Key points",
+     "\u2018Many Many Happy Returns\u2019 movie review: A messy romantic comedy which redeems itself with a late flourish"),
+])
+def test_unrelated_stories_sharing_common_words_stay_apart(query, must_not_match):
+    assert _match_against_rest(query) != must_not_match
+
+
+def test_aggregator_publisher_is_recognised_as_direct_outlet():
+    title, publisher = _split_aggregator_title("Ladakh records 71.85% turnout - The Indian Express")
+    assert (title, publisher) == ("Ladakh records 71.85% turnout", "The Indian Express")
+    direct = {_outlet_tokens("Indian Express (National)"), _outlet_tokens("BBC News (World & South Asia)")}
+    assert any(_outlet_tokens(publisher) <= d or d <= _outlet_tokens(publisher) for d in direct)
+    assert any(_outlet_tokens("BBC") <= d for d in direct)
+    assert not any(_outlet_tokens("Hindustan Times") <= d or d <= _outlet_tokens("Hindustan Times") for d in direct)

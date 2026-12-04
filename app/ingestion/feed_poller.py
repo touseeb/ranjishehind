@@ -1,4 +1,4 @@
-import asyncio
+import re
 from calendar import timegm
 from datetime import datetime, timezone
 import httpx
@@ -10,10 +10,31 @@ from loguru import logger
 from app.models.source import Source, RawArticle
 from app.ingestion.extractor import extract_article_content
 from app.ingestion.deduplicator import clean_url, compute_simhash, is_near_duplicate
-from app.ingestion.clusterer import find_or_create_cluster
+from app.ingestion.clusterer import ClusterIndex, find_or_create_cluster, load_cluster_index
+
+# Newest items read per feed per poll; with one cron poll a day, 15 missed most of each outlet's coverage.
+MAX_ITEMS_PER_POLL = 100
+_AGGREGATOR_HOST = "news.google.com"
 
 
-async def poll_single_source(session: AsyncSession, source: Source, http_client: httpx.AsyncClient) -> int:
+def _outlet_tokens(name: str) -> frozenset[str]:
+    """'The Hindu (National)' -> {'hindu'}, 'BBC News' -> {'bbc'}."""
+    return frozenset(re.findall(r"[a-z]+", re.sub(r"\(.*?\)", " ", name.lower()))) - {"the", "news"}
+
+
+def _split_aggregator_title(title: str) -> tuple[str, str]:
+    """Google News titles end with ' - Publisher'; return (headline, publisher)."""
+    head, sep, publisher = title.rpartition(" - ")
+    return (head.strip(), publisher.strip()) if sep and head.strip() else (title, "")
+
+
+async def poll_single_source(
+    session: AsyncSession,
+    source: Source,
+    http_client: httpx.AsyncClient,
+    direct_outlets: frozenset[frozenset[str]] = frozenset(),
+    index: ClusterIndex | None = None,
+) -> int:
     """Fetch and ingest new articles from a single registered feed source."""
     logger.info(f"Polling feed: {source.name} ({source.feed_url})")
     new_articles_count = 0
@@ -34,10 +55,19 @@ async def poll_single_source(session: AsyncSession, source: Source, http_client:
             source.last_error_message = "Feed contained 0 entries"
             return 0
 
-        for entry in feed.entries[:15]:  # Process up to 15 recent items per poll
+        is_aggregator = _AGGREGATOR_HOST in source.feed_url
+        for entry in feed.entries[:MAX_ITEMS_PER_POLL]:
             raw_url = getattr(entry, "link", None)
             if not raw_url:
                 continue
+
+            title = getattr(entry, "title", "").strip()
+            if is_aggregator:
+                title, publisher = _split_aggregator_title(title)
+                outlet = _outlet_tokens(publisher)
+                # An outlet we also poll directly must not count twice (directly + via the aggregator) as independent sources.
+                if outlet and any(outlet <= d or d <= outlet for d in direct_outlets):
+                    continue
 
             cleaned_link = clean_url(raw_url)
             
@@ -46,7 +76,6 @@ async def poll_single_source(session: AsyncSession, source: Source, http_client:
             if (await session.execute(existing_stmt)).scalar_one_or_none():
                 continue
 
-            title = getattr(entry, "title", "").strip()
             summary = getattr(entry, "summary", "") or getattr(entry, "description", "")
             
             # Get full HTML body or fall back to summary
@@ -56,7 +85,7 @@ async def poll_single_source(session: AsyncSession, source: Source, http_client:
             extracted = extract_article_content(content_raw, fallback_title=title)
             body_clean = extracted.body_text or summary
             if len(body_clean) < 50:
-                body_clean = title + ". " + summary
+                body_clean = f"{title}. {body_clean}"
 
             simhash_val = compute_simhash(body_clean)
 
@@ -88,7 +117,7 @@ async def poll_single_source(session: AsyncSession, source: Source, http_client:
             await session.flush()
 
             # Assign to deterministic story cluster using keyword topic classifier
-            await find_or_create_cluster(session, raw_article)
+            await find_or_create_cluster(session, raw_article, index=index)
             new_articles_count += 1
 
         source.last_polled_at = datetime.now(timezone.utc)
@@ -112,10 +141,14 @@ async def poll_all_active_sources(session: AsyncSession) -> int:
         logger.warning("No active sources found to poll.")
         return 0
 
+    direct_outlets = frozenset(
+        o for s in sources if _AGGREGATOR_HOST not in s.feed_url if (o := _outlet_tokens(s.name))
+    )
+    index = await load_cluster_index(session)
     total_ingested = 0
     async with httpx.AsyncClient() as http_client:
         for source in sources:
-            count = await poll_single_source(session, source, http_client)
+            count = await poll_single_source(session, source, http_client, direct_outlets, index)
             total_ingested += count
 
     return total_ingested
