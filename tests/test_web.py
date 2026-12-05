@@ -144,7 +144,7 @@ async def test_published_edition_and_article_view():
         assert art_resp.status_code == 200
         assert "پارلیمنٹ میں تاریخی معاشی اصلاحات منظور" in art_resp.text
         assert "Parliament voted with two-thirds majority" in art_resp.text
-        assert "VERIFIED" in art_resp.text
+        assert "Verified" in art_resp.text
 
 
 @pytest.mark.asyncio

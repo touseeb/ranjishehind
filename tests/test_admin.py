@@ -60,7 +60,7 @@ async def test_admin_login_flow():
         # Authenticated dashboard access
         dash_resp = await client.get("/admin", cookies={"access_token": token})
         assert dash_resp.status_code == 200
-        assert "Autonomous Newsroom Overview" in dash_resp.text
+        assert "Newsroom" in dash_resp.text
         assert "editor@ranjish.org" in dash_resp.text
 
 

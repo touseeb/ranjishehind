@@ -1,272 +1,175 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Editorial Studio & Automation Dashboard — Ranjish-e-Hind</title>
-  <link rel="stylesheet" href="/static/css/styles.css">
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-[#f8f8f6] text-[#121212] min-h-screen flex flex-col font-sans">
+{% extends "admin/layout.html" %}
+{% set active = 'dashboard' %}
+{% block title %}Newsroom{% endblock %}
 
-  <!-- Top Navigation Bar -->
-  <header class="bg-[#121212] text-white px-6 py-3 flex justify-between items-center text-xs">
-    <div class="flex items-center space-x-4">
-      <span class="font-masthead text-xl font-bold">رنجشِ ہند</span>
-      <span class="text-[#888]">|</span>
-      <span class="font-semibold tracking-wider uppercase">Editorial Studio</span>
-      <span class="bg-[#333] px-2 py-0.5 rounded text-[11px]">{{ now_ist }}</span>
+{% block content %}
+{% set dot = {'SUCCEEDED': 'bg-green-600', 'FAILED': 'bg-red-600', 'PENDING_REVIEW': 'bg-amber-600'} %}
+
+<div class="flex flex-wrap items-end justify-between gap-4 mb-8">
+  <div>
+    <h1 class="text-2xl font-medium">Newsroom</h1>
+    <p class="text-neutral-500 mt-1">{{ now_ist }}</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-3">
+    <form method="post" action="/admin/trigger-poll">
+      <button type="submit" class="h-9 px-4 rounded-lg bg-white border border-neutral-900/15 hover:bg-neutral-100 transition-colors">Poll feeds now</button>
+    </form>
+    <!-- A required checkbox instead of confirm(): embedded browsers block JS dialogs, which silently cancelled the submit -->
+    <form method="post" action="/admin/publish-now" class="flex items-center gap-3">
+      <label class="flex items-center gap-2 text-neutral-600 cursor-pointer select-none">
+        <input type="checkbox" required class="accent-[#7a1f24]">
+        <span>Confirm</span>
+      </label>
+      <button type="submit" class="h-9 px-4 rounded-lg bg-[#7a1f24] text-white font-medium hover:bg-[#5e181c] transition-colors">Publish edition now</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+  {% for label, value in [('Sources', metrics.sources), ('Articles ingested', metrics.articles), ('Story clusters', metrics.clusters), ('Editions published', metrics.editions), ('Subscribers', metrics.subscribers)] %}
+  <div class="bg-white border border-neutral-900/10 rounded-xl p-5">
+    <div class="text-neutral-500">{{ label }}</div>
+    <div class="text-3xl font-medium tabular-nums mt-2">{{ value }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <section class="lg:col-span-2 bg-white border border-neutral-900/10 rounded-xl p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-[15px] font-medium">Recent story clusters</h2>
+      <a href="/admin/clusters" class="text-[#7a1f24] hover:underline underline-offset-2">All clusters</a>
     </div>
-    <div class="flex items-center space-x-6">
-      <a href="/admin" class="text-white font-semibold">Dashboard</a>
-      <a href="/admin/articles" class="text-[#ccc] hover:text-white">Article Desk</a>
-      <a href="/admin/sources" class="text-[#ccc] hover:text-white">Feed Sources</a>
-      <a href="/admin/clusters" class="text-[#ccc] hover:text-white">Clusters & Claims</a>
-      <a href="/" target="_blank" class="text-[#ccc] hover:text-white">Live Newspaper ↗</a>
-      <span class="text-[#666]">|</span>
-      <span class="text-[#aaa]">{{ user.email }} ({{ user.role }})</span>
-      <a href="/admin/logout" class="text-red-400 hover:text-red-300 font-semibold">Logout</a>
-    </div>
-  </header>
-
-  <main class="max-w-7xl mx-auto w-full px-6 py-8 flex-grow">
-
-    <!-- Action Bar -->
-    <div class="flex flex-wrap justify-between items-center mb-8 pb-4 border-b border-[#d5d5d0]">
-      <div>
-        <h1 class="text-2xl font-bold text-black">Autonomous Newsroom Overview</h1>
-        <p class="text-xs text-[#666] mt-0.5">Continuous ingestion, factual verification, and publication controls.</p>
-      </div>
-
-      <div class="flex items-center space-x-3">
-        <form method="post" action="/admin/trigger-poll">
-          <button type="submit" class="bg-white border border-[#ccc] px-4 py-2 rounded text-xs font-semibold hover:bg-[#eee] transition flex items-center space-x-1.5 shadow-sm">
-            <span>⚡ Run Feed Ingestion Poll</span>
-          </button>
-        </form>
-
-        <!-- A required checkbox instead of confirm(): embedded browsers block JS dialogs, which silently cancelled the submit -->
-        <form method="post" action="/admin/publish-now" class="flex items-center space-x-2">
-          <label class="flex items-center space-x-1.5 text-xs text-[#444] cursor-pointer select-none">
-            <input type="checkbox" required class="accent-[#7a1f24]">
-            <span>Confirm</span>
-          </label>
-          <button type="submit" class="bg-[#7a1f24] text-white px-4 py-2 rounded text-xs font-bold uppercase tracking-wider hover:bg-[#5e181c] transition flex items-center space-x-1.5 shadow-sm">
-            <span>🚀 Publish Edition Now</span>
-          </button>
-        </form>
-      </div>
-    </div>
-
-    <!-- Metrics Cards -->
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-      <div class="bg-white p-4 border border-[#e0e0dc] rounded shadow-sm">
-        <div class="text-[11px] uppercase tracking-wider text-[#888] font-bold">Trusted Sources</div>
-        <div class="text-3xl font-bold text-black mt-1">{{ metrics.sources }}</div>
-        <div class="text-[11px] text-[#2b8a3e] mt-1">RSS/Atom Active</div>
-      </div>
-      <div class="bg-white p-4 border border-[#e0e0dc] rounded shadow-sm">
-        <div class="text-[11px] uppercase tracking-wider text-[#888] font-bold">Raw Articles Ingested</div>
-        <div class="text-3xl font-bold text-black mt-1">{{ metrics.articles }}</div>
-        <div class="text-[11px] text-[#666] mt-1">Deduped by SimHash</div>
-      </div>
-      <div class="bg-white p-4 border border-[#e0e0dc] rounded shadow-sm">
-        <div class="text-[11px] uppercase tracking-wider text-[#888] font-bold">Story Clusters</div>
-        <div class="text-3xl font-bold text-black mt-1">{{ metrics.clusters }}</div>
-        <div class="text-[11px] text-[#666] mt-1">Events Clustered</div>
-      </div>
-      <div class="bg-white p-4 border border-[#e0e0dc] rounded shadow-sm">
-        <div class="text-[11px] uppercase tracking-wider text-[#888] font-bold">Editions Published</div>
-        <div class="text-3xl font-bold text-black mt-1">{{ metrics.editions }}</div>
-        <div class="text-[11px] text-[#1a365d] mt-1">A3 Print PDFs Available</div>
-      </div>
-      <div class="bg-white p-4 border border-[#e0e0dc] rounded shadow-sm">
-        <div class="text-[11px] uppercase tracking-wider text-[#888] font-bold">Subscribers</div>
-        <div class="text-3xl font-bold text-black mt-1">{{ metrics.subscribers }}</div>
-        <div class="text-[11px] text-[#666] mt-1">Email & WhatsApp</div>
-      </div>
-    </div>
-
-    <!-- Two-Column Grid: Active Clusters & Published Editions -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
-      <!-- Active Clusters (2 cols) -->
-      <div class="lg:col-span-2 bg-white border border-[#e0e0dc] rounded shadow-sm p-5">
-        <div class="flex justify-between items-center mb-4 pb-2 border-b border-[#eee]">
-          <h2 class="font-bold text-sm text-black uppercase tracking-wider">Recently Accumulated Story Clusters</h2>
-          <a href="/admin/clusters" class="text-xs text-[#7a1f24] font-semibold hover:underline">View All →</a>
-        </div>
-
-        {% if not recent_clusters %}
-        <p class="text-xs text-[#888] py-8 text-center">No story clusters found. Ingest feeds to begin accumulating events.</p>
-        {% else %}
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead>
-              <tr class="border-b border-[#ddd] text-[#888] uppercase tracking-wider text-[10px]">
-                <th class="pb-2">Category</th>
-                <th class="pb-2">Canonical Event</th>
-                <th class="pb-2">Articles</th>
-                <th class="pb-2">Last Updated</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[#eee]">
-              {% for c in recent_clusters %}
-              <tr>
-                <td class="py-2.5 font-bold uppercase text-[10px] text-[#666]">{{ c.category }}</td>
-                <td class="py-2.5 font-medium text-black max-w-sm truncate">{{ c.canonical_title }}</td>
-                <td class="py-2.5 text-[#555]">{{ c.article_count }}</td>
-                <td class="py-2.5 text-[#888]">{{ c.last_article_at.strftime('%d %b %H:%M') }}</td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% endif %}
-      </div>
-
-      <!-- Published Editions (1 col) -->
-      <div class="bg-white border border-[#e0e0dc] rounded shadow-sm p-5">
-        <div class="border-b border-[#eee] pb-2 mb-4">
-          <h2 class="font-bold text-sm text-black uppercase tracking-wider">Publishing Ledger</h2>
-        </div>
-
-        {% if not recent_editions %}
-        <p class="text-xs text-[#888] py-8 text-center">No editions published yet.</p>
-        {% else %}
-        <div class="space-y-3">
-          {% for ed in recent_editions %}
-          <div class="p-3 border border-[#eee] rounded hover:bg-[#fafaf8] transition text-xs">
-            <div class="flex justify-between items-center mb-1">
-              <span class="font-bold text-black">Issue #{{ ed.edition_number }}</span>
-              <span class="text-green-700 font-semibold uppercase text-[10px]">{{ ed.status }}</span>
-            </div>
-            <div class="text-[#666] text-[11px] mb-2">{{ ed.publish_date_ist.strftime('%d %B %Y') }}</div>
-            {% if ed.pdf_url %}
-            <a href="{{ ed.pdf_url }}" target="_blank" class="text-[#1a365d] font-semibold hover:underline flex items-center">
-              📄 Download PDF Checksum: {{ ed.pdf_checksum[:8] if ed.pdf_checksum else 'N/A' }}
-            </a>
-            {% endif %}
-          </div>
+    {% if not recent_clusters %}
+    <p class="text-neutral-500 py-8 text-center">No clusters yet. They form as feeds are polled.</p>
+    {% else %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left">
+        <thead class="text-neutral-500">
+          <tr><th class="font-normal pb-2 pe-4">Event</th><th class="font-normal pb-2 pe-4">Category</th><th class="font-normal pb-2 pe-4 text-right">Articles</th><th class="font-normal pb-2 text-right">Last update</th></tr>
+        </thead>
+        <tbody>
+          {% for c in recent_clusters %}
+          <tr class="border-t border-neutral-900/[0.06]">
+            <td class="py-2.5 pe-4 max-w-sm truncate">{{ c.canonical_title }}</td>
+            <td class="py-2.5 pe-4 text-neutral-500">{{ c.category | replace('_', ' ') | capitalize }}</td>
+            <td class="py-2.5 pe-4 text-right tabular-nums">{{ c.article_count }}</td>
+            <td class="py-2.5 text-right text-neutral-500 tabular-nums whitespace-nowrap">{{ c.last_article_at.strftime('%-d %b, %H:%M') }}</td>
+          </tr>
           {% endfor %}
-        </div>
-        {% endif %}
-
-        <div class="mt-6 pt-4 border-t border-[#eee] text-xs text-[#666] space-y-1">
-          <h4 class="font-bold text-black uppercase tracking-wider text-[10px] mb-1">Automation Cadence</h4>
-          <p>• Last Successful Weekly Run: <strong class="text-black">{{ last_success_ist }}</strong></p>
-          <p>• Next Scheduled Edition: <strong class="text-black">{{ next_scheduled_ist }}</strong></p>
-          <p>• Cron Schedule: Sunday 05:00 AM IST (23:30 UTC Sat)</p>
-        </div>
-      </div>
-
+        </tbody>
+      </table>
     </div>
+    {% endif %}
+  </section>
 
-    <!-- Automation & Pipeline Monitoring -->
-    <section class="mt-8 bg-white border border-[#e0e0dc] rounded shadow-sm p-5">
-      <div class="flex flex-wrap justify-between items-center mb-4 pb-2 border-b border-[#eee] gap-2">
+  <section class="bg-white border border-neutral-900/10 rounded-xl p-5">
+    <h2 class="text-[15px] font-medium mb-4">Editions</h2>
+    {% if not recent_editions %}
+    <p class="text-neutral-500 py-8 text-center">No editions published yet.</p>
+    {% else %}
+    <ul>
+      {% for ed in recent_editions %}
+      <li class="flex items-center justify-between gap-3 py-2.5 {% if not loop.first %}border-t border-neutral-900/[0.06]{% endif %}">
         <div>
-          <h2 class="font-bold text-sm text-black uppercase tracking-wider">Automation &amp; Job Execution Ledger</h2>
-          <p class="text-[11px] text-[#666]">Idempotent job runs, pipeline stage status, error diagnostics, and manual recovery.</p>
+          <div class="font-medium">Issue #{{ ed.edition_number }}</div>
+          <div class="text-neutral-500 tabular-nums">{{ ed.publish_date_ist.strftime('%-d %B %Y') }} · {{ ed.status | capitalize }}</div>
         </div>
-        <div class="text-[11px] text-[#555] space-x-4">
-          <span>Last Success: <strong class="text-black">{{ last_success_ist }}</strong></span>
-          <span>Next Run: <strong class="text-black">{{ next_scheduled_ist }}</strong></span>
-        </div>
-      </div>
+        {% if ed.pdf_url %}<a href="{{ ed.pdf_url }}" target="_blank" rel="noopener" class="text-[#7a1f24] hover:underline underline-offset-2">PDF</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
 
-      {% if not recent_runs %}
-      <p class="text-xs text-[#888] py-6 text-center">No automation runs recorded yet.</p>
-      {% else %}
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead>
-            <tr class="border-b border-[#ddd] text-[#888] uppercase tracking-wider text-[10px]">
-              <th class="pb-2 pr-3">Job &amp; Key</th>
-              <th class="pb-2 pr-3">Trigger</th>
-              <th class="pb-2 pr-3">Status</th>
-              <th class="pb-2 pr-3">Stage</th>
-              <th class="pb-2 pr-3">Attempts</th>
-              <th class="pb-2 pr-3">Started (UTC)</th>
-              <th class="pb-2 pr-3">Error / Details</th>
-              <th class="pb-2 text-right">Recovery</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[#eee]">
-            {% for r in recent_runs %}
-            <tr>
-              <td class="py-2.5 pr-3">
-                <div class="font-bold text-black">{{ r.job_type }}</div>
-                <div class="text-[10px] font-mono text-[#777]">{{ r.idempotency_key }}</div>
-              </td>
-              <td class="py-2.5 pr-3 text-[#555]">{{ r.trigger_source }}</td>
-              <td class="py-2.5 pr-3">
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase
-                  {% if r.status == 'SUCCEEDED' %}bg-green-100 text-green-800
-                  {% elif r.status == 'FAILED' %}bg-red-100 text-red-800
-                  {% elif r.status == 'PENDING_REVIEW' %}bg-yellow-100 text-yellow-800
-                  {% else %}bg-[#f0f0ec] text-[#333]{% endif %}">
-                  {{ r.status }}
-                </span>
-              </td>
-              <td class="py-2.5 pr-3 font-mono text-[11px] text-[#444]">{{ r.current_stage }}</td>
-              <td class="py-2.5 pr-3 text-[#555]">{{ r.attempt_count }}/{{ r.max_attempts }}</td>
-              <td class="py-2.5 pr-3 text-[#666]">{{ r.started_at.strftime('%d %b %H:%M') if r.started_at else '-' }}</td>
-              <td class="py-2.5 pr-3 max-w-xs text-[11px] text-[#666]">
-                {% if r.error_message %}
-                  <span class="text-red-700 font-medium">[{{ r.error_stage or 'ERROR' }}] {{ r.error_message[:140] }}</span>
-                {% elif r.metrics and r.metrics.get('edition_number') %}
-                  <span>Published Edition #{{ r.metrics.get('edition_number') }}</span>
-                {% elif r.metrics and r.metrics.get('articles_ingested') is not none %}
-                  <span>Ingested {{ r.metrics.get('articles_ingested') }} articles</span>
-                {% else %}
-                  <span>—</span>
-                {% endif %}
-              </td>
-              <td class="py-2.5 text-right">
-                {% if r.status in ['FAILED', 'PENDING_REVIEW'] %}
-                <form method="post" action="/admin/jobs/{{ r.id }}/retry" class="inline">
-                  <button type="submit" class="px-2.5 py-1 bg-[#121212] text-white rounded text-[10px] font-bold uppercase hover:bg-[#333] transition">
-                    Retry
-                  </button>
-                </form>
-                {% else %}
-                  <span class="text-[10px] text-[#999]">—</span>
-                {% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
-    </section>
+    <h2 class="text-[15px] font-medium mt-6 pt-5 mb-3 border-t border-neutral-900/10">Schedule</h2>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+      <dt class="text-neutral-500">Last successful run</dt><dd class="tabular-nums">{{ last_success_ist }}</dd>
+      <dt class="text-neutral-500">Next edition</dt><dd class="tabular-nums">{{ next_scheduled_ist }}</dd>
+      <dt class="text-neutral-500">Cron</dt><dd>Sunday 05:00 IST (Saturday 23:30 UTC)</dd>
+    </dl>
+  </section>
+</div>
 
-    <!-- Reader correction reports -->
-    <section class="mt-8 bg-white border border-[#e0e0dc] rounded shadow-sm p-5">
-      <div class="mb-4 pb-2 border-b border-[#eee]">
-        <h2 class="font-bold text-sm text-black uppercase tracking-wider">Reader Correction Reports</h2>
-        <p class="text-[11px] text-[#666]">Latest factual review requests submitted from the public corrections page.</p>
-      </div>
-      {% if not recent_reports %}
-      <p class="text-xs text-[#888] py-6 text-center">No reader reports yet.</p>
-      {% else %}
-      <div class="divide-y divide-[#eee] text-xs">
-        {% for rep in recent_reports %}
-        <div class="py-3">
-          <div class="flex flex-wrap justify-between gap-2 mb-1">
-            <span class="font-bold text-black break-all">{{ rep.article_ref }}</span>
-            <span class="text-[#888]">{{ rep.created_at.strftime('%d %b %H:%M') if rep.created_at else '' }}</span>
-          </div>
-          <p class="text-[#444] whitespace-pre-line">{{ rep.evidence }}</p>
-          <p class="mt-1 text-[11px] text-[#777]">{{ rep.reporter_name or 'Anonymous' }} · <a href="mailto:{{ rep.reporter_email }}" class="text-[#1a365d] hover:underline">{{ rep.reporter_email }}</a></p>
-        </div>
+<section class="mt-6 bg-white border border-neutral-900/10 rounded-xl p-5">
+  <div class="mb-4">
+    <h2 class="text-[15px] font-medium">Automation runs</h2>
+    <p class="text-neutral-500 mt-0.5">Each scheduled or manual job, its stage and any error. Failed runs can be retried.</p>
+  </div>
+  {% if not recent_runs %}
+  <p class="text-neutral-500 py-6 text-center">No runs recorded yet.</p>
+  {% else %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left">
+      <thead class="text-neutral-500">
+        <tr>
+          <th class="font-normal pb-2 pe-4">Job</th>
+          <th class="font-normal pb-2 pe-4">Trigger</th>
+          <th class="font-normal pb-2 pe-4">Status</th>
+          <th class="font-normal pb-2 pe-4">Stage</th>
+          <th class="font-normal pb-2 pe-4 text-right">Attempts</th>
+          <th class="font-normal pb-2 pe-4">Started (UTC)</th>
+          <th class="font-normal pb-2 pe-4">Result</th>
+          <th class="pb-2"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recent_runs %}
+        <tr class="border-t border-neutral-900/[0.06] align-top">
+          <td class="py-3 pe-4">
+            <div>{{ r.job_type | replace('_', ' ') | capitalize }}</div>
+            <div class="font-mono text-xs text-neutral-500 mt-0.5">{{ r.idempotency_key }}</div>
+          </td>
+          <td class="py-3 pe-4 text-neutral-500">{{ r.trigger_source | replace('_', ' ') | capitalize }}</td>
+          <td class="py-3 pe-4 whitespace-nowrap">
+            <span class="inline-flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full {{ dot.get(r.status, 'bg-neutral-400') }}"></span>{{ r.status | replace('_', ' ') | capitalize }}</span>
+          </td>
+          <td class="py-3 pe-4 font-mono text-xs text-neutral-600">{{ r.current_stage }}</td>
+          <td class="py-3 pe-4 text-right tabular-nums text-neutral-600">{{ r.attempt_count }}/{{ r.max_attempts }}</td>
+          <td class="py-3 pe-4 tabular-nums text-neutral-500 whitespace-nowrap">{{ r.started_at.strftime('%-d %b, %H:%M') if r.started_at else '—' }}</td>
+          <td class="py-3 pe-4 max-w-xs text-neutral-600">
+            {% if r.error_message %}
+              <span class="text-red-700">{{ r.error_stage or 'Error' }}: {{ r.error_message[:140] }}</span>
+            {% elif r.metrics and r.metrics.get('edition_number') %}
+              Published edition #{{ r.metrics.get('edition_number') }}
+            {% elif r.metrics and r.metrics.get('articles_ingested') is not none %}
+              Ingested {{ r.metrics.get('articles_ingested') }} articles
+            {% else %}—{% endif %}
+          </td>
+          <td class="py-3 text-right">
+            {% if r.status in ['FAILED', 'PENDING_REVIEW'] %}
+            <form method="post" action="/admin/jobs/{{ r.id }}/retry">
+              <button type="submit" class="h-7 px-3 rounded-md bg-white border border-neutral-900/15 hover:bg-neutral-100 transition-colors">Retry</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
         {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<section class="mt-6 bg-white border border-neutral-900/10 rounded-xl p-5">
+  <div class="mb-4">
+    <h2 class="text-[15px] font-medium">Error reports from readers</h2>
+    <p class="text-neutral-500 mt-0.5">The latest reports sent from the public corrections page.</p>
+  </div>
+  {% if not recent_reports %}
+  <p class="text-neutral-500 py-6 text-center">No reports yet.</p>
+  {% else %}
+  <ul>
+    {% for rep in recent_reports %}
+    <li class="py-3 {% if not loop.first %}border-t border-neutral-900/[0.06]{% endif %}">
+      <div class="flex flex-wrap justify-between gap-2">
+        <span class="font-medium break-all">{{ rep.article_ref }}</span>
+        <span class="text-neutral-500 tabular-nums">{{ rep.created_at.strftime('%-d %b, %H:%M') if rep.created_at else '' }}</span>
       </div>
-      {% endif %}
-    </section>
-
-  </main>
-
-</body>
-</html>
+      <p class="text-neutral-700 whitespace-pre-line mt-1">{{ rep.evidence }}</p>
+      <p class="text-neutral-500 mt-1">{{ rep.reporter_name or 'Anonymous' }} · <a href="mailto:{{ rep.reporter_email }}" class="text-[#7a1f24] hover:underline underline-offset-2">{{ rep.reporter_email }}</a></p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

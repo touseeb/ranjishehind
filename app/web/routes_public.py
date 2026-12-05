@@ -235,7 +235,7 @@ async def handle_subscription(
             # Anyone can submit this form, so a re-subscribed address must be confirmed again by its owner.
             existing.is_confirmed = False
             await db.commit()
-        msg = "Your subscription is active! You will receive upcoming editions."
+        msg = "Your subscription is active. You will receive upcoming editions."
     else:
         new_sub = Subscriber(
             email=email_clean,

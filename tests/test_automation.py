@@ -506,7 +506,7 @@ async def test_admin_monitoring_visibility_and_manual_retry():
 
         dash = await client.get("/admin", cookies=cookies)
         assert dash.status_code == 200
-        assert "Automation &amp; Job Execution Ledger" in dash.text
+        assert "Automation runs" in dash.text
         assert "weekly-edition-2026-12-06" in dash.text
         assert "Simulated transient object storage error" in dash.text
         assert "Retry" in dash.text
