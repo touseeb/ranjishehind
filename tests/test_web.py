@@ -68,6 +68,32 @@ async def test_subscription_flow():
 
 
 @pytest.mark.asyncio
+async def test_whatsapp_subscription_and_prompt():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # The popup is on reading pages, not on the subscribe page itself
+        assert 'id="subscribe-prompt"' in (await client.get("/archive")).text
+        assert 'id="subscribe-prompt"' not in (await client.get("/subscribe")).text
+
+        no_country_code = await client.post("/subscribe", data={"whatsapp_number": "98765 43210"})
+        assert no_country_code.status_code == 400
+        assert "country code" in no_country_code.text
+        assert "98765 43210" in no_country_code.text  # the reader's input is kept for correcting
+        assert "rh-subscribed" not in no_country_code.text
+
+        first = await client.post("/subscribe", data={"whatsapp_number": "+91 98765-43210"})
+        assert "Successfully subscribed" in first.text
+        assert "rh-subscribed" in first.text  # stops the popup for this reader
+        same_number = await client.post("/subscribe", data={"whatsapp_number": "0091 (98765) 43210"})
+        assert "subscription is active" in same_number.text
+
+    async with AsyncSessionLocal() as session:
+        sub = (await session.execute(select(Subscriber))).scalar_one()
+        assert sub.whatsapp_number == "+919876543210"
+        assert sub.channel == "WHATSAPP"
+
+
+@pytest.mark.asyncio
 async def test_published_edition_and_article_view():
     async with AsyncSessionLocal() as session:
         # 1. Create a cluster

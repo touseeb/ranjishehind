@@ -1,5 +1,6 @@
 """Public reader web routes for Ranjish-e-Hind."""
 from __future__ import annotations
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,8 @@ if not TEMPLATES_DIR.exists():
     TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 IST = pytz.timezone("Asia/Kolkata")
+# E.164, the form WhatsApp needs: a plus, the country code, then the number, 8 to 15 digits in all
+WHATSAPP_NUMBER = re.compile(r"\+[1-9]\d{7,14}")
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -204,21 +207,29 @@ async def subscribe_page(request: Request):
 @router.post("/subscribe", response_class=HTMLResponse)
 async def handle_subscription(
     request: Request,
-    email: str | None = Form(None),
-    whatsapp_number: str | None = Form(None),
+    email: str | None = Form(None, max_length=255),
+    whatsapp_number: str | None = Form(None, max_length=40),
     db: AsyncSession = Depends(get_db),
 ):
     """Create or reactivate reader subscription."""
-    if not email and not whatsapp_number:
+    email_clean = (email or "").strip().lower() or None
+    # Spaces, dashes and brackets are only formatting, so "+91 98765-43210" and "+919876543210" are one reader
+    phone_clean = re.sub(r"[\s().-]", "", whatsapp_number or "") or None
+    if phone_clean and phone_clean.startswith("00"):
+        phone_clean = "+" + phone_clean[2:]
+
+    error = None
+    if not email_clean and not phone_clean:
+        error = "Please provide an email address or WhatsApp number."
+    elif phone_clean and not WHATSAPP_NUMBER.fullmatch(phone_clean):
+        error = "Enter the WhatsApp number with its country code, for example +91 98765 43210."
+    if error:
         return templates.TemplateResponse(
             request=request,
             name="public/subscribe.html",
-            context={"message": "Please provide an email address or WhatsApp number."},
+            context={"message": error, "error": True, "email": email, "whatsapp_number": whatsapp_number},
+            status_code=400,
         )
-
-    # Clean inputs
-    email_clean = email.strip().lower() if email else None
-    phone_clean = whatsapp_number.strip() if whatsapp_number else None
 
     # Check if subscriber already exists
     existing = None

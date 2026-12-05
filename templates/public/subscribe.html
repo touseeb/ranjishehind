@@ -10,16 +10,18 @@
   </header>
 
   <div lang="en" dir="ltr">
-    {% if message %}<p class="notice">{{ message }}</p>{% endif %}
+    {% if message %}<p class="notice{{ ' is-error' if error }}" role="{{ 'alert' if error else 'status' }}">{{ message }}</p>{% endif %}
+    {# A subscribed reader never sees the three-minute popup again #}
+    {% if message and not error %}<script>localStorage.setItem('rh-subscribed', '1')</script>{% endif %}
 
     <form method="post" action="/subscribe" class="form">
       <div class="field">
         <label for="email">Email</label>
-        <input id="email" type="email" name="email" autocomplete="email" class="input">
+        <input id="email" type="email" name="email" value="{{ email or '' }}" autocomplete="email" maxlength="255" class="input">
       </div>
       <div class="field">
-        <label for="whatsapp_number">WhatsApp number, with country code (optional)</label>
-        <input id="whatsapp_number" type="tel" name="whatsapp_number" autocomplete="tel" placeholder="+91 98765 43210" class="input">
+        <label for="whatsapp_number">WhatsApp number, with country code</label>
+        <input id="whatsapp_number" type="tel" name="whatsapp_number" value="{{ whatsapp_number or '' }}" autocomplete="tel" maxlength="40" placeholder="+91 98765 43210" class="input">
       </div>
       <button type="submit" class="btn btn-primary">Subscribe</button>
       <p class="fine">Give at least one of the two.</p>
