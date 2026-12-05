@@ -269,6 +269,8 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 
 @media (max-width: 720px) {
   .wrap { padding-inline: 16px; }
+  .topbar .studio { display: none; }
+  .topbar nav { flex-wrap: nowrap; gap: 16px; white-space: nowrap; overflow-x: auto; }
   .masthead-title { font-size: 48px; }
   .front { grid-template-columns: 1fr; }
   .front > * + * { border-inline-start: 0; padding-inline: 0; margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--rule-strong); }

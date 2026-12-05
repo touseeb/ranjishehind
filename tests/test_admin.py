@@ -37,7 +37,7 @@ async def test_admin_login_flow():
         # GET login page
         resp = await client.get("/admin/login")
         assert resp.status_code == 200
-        assert "Editorial Studio & Admin Portal" in resp.text
+        assert "Editor sign in" in resp.text
 
         # Invalid login
         bad_resp = await client.post(
@@ -196,7 +196,7 @@ async def test_admin_article_desk_and_edit_flow():
         # View article edit page
         edit_view_resp = await client.get(f"/admin/articles/{art_id}/edit", cookies=cookies)
         assert edit_view_resp.status_code == 200
-        assert "Human Editorial Review" in edit_view_resp.text
+        assert "Edit article" in edit_view_resp.text
 
         # Submit editorial update
         update_resp = await client.post(

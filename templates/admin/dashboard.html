@@ -51,7 +51,7 @@
         <tbody>
           {% for c in recent_clusters %}
           <tr class="border-t border-neutral-900/[0.06]">
-            <td class="py-2.5 pe-4 max-w-sm truncate">{{ c.canonical_title }}</td>
+            <td class="py-2.5 pe-4 max-w-sm truncate"><bdi class="font-urdu-body">{{ c.canonical_title }}</bdi></td>
             <td class="py-2.5 pe-4 text-neutral-500">{{ c.category | replace('_', ' ') | capitalize }}</td>
             <td class="py-2.5 pe-4 text-right tabular-nums">{{ c.article_count }}</td>
             <td class="py-2.5 text-right text-neutral-500 tabular-nums whitespace-nowrap">{{ c.last_article_at.strftime('%-d %b, %H:%M') }}</td>
