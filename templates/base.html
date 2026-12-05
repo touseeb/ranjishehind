@@ -38,7 +38,6 @@
         <a href="/" {% if path == '/' or path.startswith('/edition') %}aria-current="page"{% endif %}>Front Page</a>
         <a href="/archive" {% if path == '/archive' %}aria-current="page"{% endif %}>Archive</a>
         <a href="/corrections" {% if path == '/corrections' %}aria-current="page"{% endif %}>Corrections</a>
-        <a href="/subscribe" class="subscribe" {% if path == '/subscribe' %}aria-current="page"{% endif %}>Subscribe</a>
       </nav>
       <a href="/admin" class="studio">Editor login</a>
     </div>
@@ -65,7 +64,6 @@
         <ul>
           <li><a href="/archive">Past editions</a></li>
           <li><a href="/corrections">Corrections</a></li>
-          <li><a href="/subscribe">Subscribe</a></li>
         </ul>
       </div>
       <div lang="en">
@@ -75,50 +73,5 @@
       <p class="footer-credit" lang="en">© 2026 Ranjish-e-Hind. Made by Mohammed Touseeb as a student project. Not for commercial use.</p>
     </div>
   </footer>
-
-  {# Not on the subscribe page itself, nor while a reader is writing a correction report #}
-  {% if path not in ['/subscribe', '/corrections'] %}
-  <dialog class="prompt" id="subscribe-prompt" aria-labelledby="prompt-title">
-    <div class="prompt-body">
-      <form method="dialog">
-        <button class="prompt-close" aria-label="Close">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </form>
-      <h2 class="prompt-title ur-display" id="prompt-title">ہفتہ وار اشاعت حاصل کریں</h2>
-      <p class="prompt-text" lang="en">Each Sunday edition and its print PDF, by email or WhatsApp. Free, with no advertising.</p>
-      <form method="post" action="/subscribe" class="form" lang="en" dir="ltr">
-        <div class="field">
-          <label for="prompt-email">Email</label>
-          <input id="prompt-email" type="email" name="email" autocomplete="email" maxlength="255" class="input">
-        </div>
-        <div class="field">
-          <label for="prompt-whatsapp">WhatsApp number, with country code</label>
-          <input id="prompt-whatsapp" type="tel" name="whatsapp_number" autocomplete="tel" maxlength="40" placeholder="+91 98765 43210" class="input">
-        </div>
-        <button type="submit" class="btn btn-primary">Subscribe</button>
-        <p class="fine">Give at least one of the two.</p>
-      </form>
-    </div>
-  </dialog>
-  <script>
-    // Opens once per visit, after three minutes on the site counted across pages; never again after subscribing
-    (function () {
-      var dialog = document.getElementById('subscribe-prompt');
-      if (localStorage.getItem('rh-subscribed') || sessionStorage.getItem('rh-prompt-seen')) return;
-      var spent = function () { return Number(sessionStorage.getItem('rh-time-on-site')) || 0; };
-      var since = Date.now();
-      addEventListener('pagehide', function () { sessionStorage.setItem('rh-time-on-site', spent() + Date.now() - since); });
-      addEventListener('pageshow', function (e) { if (e.persisted) since = Date.now(); });
-      setTimeout(function () {
-        if (sessionStorage.getItem('rh-prompt-seen')) return;
-        sessionStorage.setItem('rh-prompt-seen', '1');
-        dialog.showModal();
-      }, Math.max(0, 180000 - spent()));
-      // A click on the dimmed page around the box closes it
-      dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
-    })();
-  </script>
-  {% endif %}
 </body>
 </html>
