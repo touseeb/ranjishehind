@@ -1,19 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ur" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}Ranjish-e-Hind (رنجشِ ہند) — Autonomous Urdu Digital Broadsheet{% endblock %}</title>
-  <meta name="description" content="{% block meta_description %}رنجشِ ہند (Ranjish-e-Hind) — ہندوستان کا معتبر اردو اخباری جریدہ۔ آزاد، باوثوق صحافت اور تصدیق شدہ قومی و بین الاقوامی خبریں۔{% endblock %}">
+  <title>{% block title %}رنجشِ ہند — Ranjish-e-Hind, a weekly Urdu newspaper{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}رنجشِ ہند ایک ہفتہ وار اردو اخبار ہے۔ ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
   <meta name="robots" content="index, follow">
   <meta property="og:site_name" content="Ranjish-e-Hind (رنجشِ ہند)">
-  <meta property="og:title" content="{% block og_title %}رنجشِ ہند — خود مختار اردو اخباری جریدہ{% endblock %}">
-  <meta property="og:description" content="{% block og_description %}ہندوستان کا معتبر اردو اخباری جریدہ۔ آزاد، باوثوق صحافت اور تصدیق شدہ خبریں۔{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}رنجشِ ہند — ہفتہ وار اردو اخبار{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
   <meta property="og:type" content="{% block og_type %}website{% endblock %}">
-  <meta property="og:locale" content="ur_PK">
+  <meta property="og:locale" content="ur_IN">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{% block twitter_title %}رنجشِ ہند (Ranjish-e-Hind){% endblock %}">
-  <meta name="twitter:description" content="{% block twitter_description %}Autonomous Urdu Digital Broadsheet & Journalistic Newsroom{% endblock %}">
+  <meta name="twitter:description" content="{% block twitter_description %}A weekly Urdu newspaper. Every story is confirmed by at least two independent outlets.{% endblock %}">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -21,105 +21,57 @@
     "name": "Ranjish-e-Hind",
     "alternateName": "رنجشِ ہند",
     "url": "https://ranjish-e-hind.vercel.app",
-    "logo": "https://ranjish-e-hind.vercel.app/static/favicon.ico",
-    "description": "Autonomous Urdu Digital Broadsheet and Fact-Verified Newsroom",
+    "description": "A weekly Urdu newspaper. Every story is confirmed by at least two independent outlets.",
     "inLanguage": "ur"
   }
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Noto+Naskh+Arabic:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/styles.css">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            paper: '#fdfdfc',
-            ink: '#121212',
-            burgundy: '#7a1f24',
-            subtle: '#666666',
-            rule: '#d5d5d0',
-          }
-        }
-      }
-    }
-  </script>
 </head>
-<body class="bg-[#fdfdfc] text-[#121212] min-h-screen flex flex-col font-sans">
-
-  <!-- Top Utility Bar (English Chrome) -->
-  <header class="border-b border-[#e5e5e0] bg-white text-xs text-[#555] px-4 py-2">
-    <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
-      <div class="flex items-center space-x-4">
-        <span class="font-semibold text-black tracking-wider uppercase">Ranjish-e-Hind</span>
-        <span class="text-[#888]">|</span>
-        <span>Independent Urdu Journalism</span>
-        <span class="text-[#888]">|</span>
-        <span id="current-ist-time">Timezone: Asia/Kolkata (IST)</span>
-      </div>
-      <nav class="flex items-center space-x-5">
-        <a href="/" class="hover:text-black font-medium">Front Page</a>
-        <a href="/archive" class="hover:text-black">Archive</a>
-        <a href="/corrections" class="hover:text-black">Corrections Ledger</a>
-        <a href="/subscribe" class="text-[#7a1f24] font-semibold hover:underline">Subscribe</a>
-        <a href="/admin" class="hover:text-black text-[#888]">Admin Studio</a>
+<body>
+  {% set path = request.url.path %}
+  <header class="topbar" lang="en">
+    <div class="wrap">
+      <nav aria-label="Main">
+        <a href="/" {% if path == '/' or path.startswith('/edition') %}aria-current="page"{% endif %}>Front Page</a>
+        <a href="/archive" {% if path == '/archive' %}aria-current="page"{% endif %}>Archive</a>
+        <a href="/corrections" {% if path == '/corrections' %}aria-current="page"{% endif %}>Corrections</a>
       </nav>
+      <a href="/admin" class="studio">Editor login</a>
     </div>
   </header>
 
-  <!-- Traditional Newspaper Masthead -->
-  <div class="max-w-7xl mx-auto w-full px-4 pt-6 pb-2 text-center">
-    <div class="text-xs uppercase tracking-[0.25em] text-[#666] mb-4">Weekly Digital Broadsheet • ہفتہ وار اخبار</div>
-    <div class="py-4 my-2">
-      <h1 class="font-masthead text-6xl md:text-7xl font-bold text-[#121212] leading-[2.2] m-0">
-        <a href="/" class="hover:opacity-90 inline-block">رنجشِ ہند</a>
-      </h1>
-    </div>
-    <p class="text-xs text-[#555] font-serif italic mt-4 mb-4">Devoted to Public Interest, Veracity, and Classical Urdu Prose</p>
-    
-    <div class="border-t border-b border-[#121212] py-1 px-3 flex justify-between items-center text-xs text-[#444] font-serif">
-      <div>{% block edition_meta %}Sunday Edition • 15 Curated Stories{% endblock %}</div>
-      <div>New Delhi & Worldwide Digital Broadcast</div>
-      <div>Verified by Multi-Source Fact Checking</div>
-    </div>
-    <div class="broadsheet-double-rule"></div>
+  <div class="masthead wrap">
+    <h1 class="masthead-title ur-display"><a href="/">رنجشِ ہند</a></h1>
+    <p class="tagline" lang="en">A weekly Urdu newspaper. Every story is confirmed by at least two independent outlets.</p>
+    {% block folio %}<div class="folio" lang="en"><div class="folio-items">{% block edition_meta %}<span>Published every Sunday at 05:00 IST</span>{% endblock %}</div></div>{% endblock %}
   </div>
 
-  <!-- Main Broadsheet Body -->
-  <main class="max-w-7xl mx-auto w-full px-4 flex-grow mb-12">
+  <main class="wrap">
     {% block content %}{% endblock %}
   </main>
 
-  <!-- Broadsheet Footer -->
-  <footer class="border-t-2 border-[#121212] bg-[#f8f8f6] text-xs text-[#666] py-8 mt-auto">
-    <div class="max-w-7xl mx-auto px-4 grid grid-cols-1 md:grid-cols-4 gap-6">
-      <div class="md:col-span-2">
-        <h4 class="font-masthead text-2xl font-bold text-black mb-2">رنجشِ ہند</h4>
-        <p class="leading-relaxed text-[#555] pr-6">
-          An autonomous, evidence-verified Urdu digital newspaper platform committed to the highest standards of journalistic accuracy, classical prose, and complete factual transparency. All stories are corroborated across independent news services with automated cross-verification before publication.
-        </p>
-      </div>
+  <footer class="footer">
+    <div class="wrap">
       <div>
-        <h5 class="font-bold text-black uppercase tracking-wider mb-2">Editorial Policy</h5>
-        <ul class="space-y-1 text-[#555]">
-          <li><a href="/corrections" class="hover:underline">Transparent Corrections</a></li>
-          <li><a href="/archive" class="hover:underline">Past Weekly Editions</a></li>
-          <li><a href="/subscribe" class="hover:underline">Email & WhatsApp Delivery</a></li>
-          <li><span class="text-[#888]">Zero Hallucination Guarantee</span></li>
+        <p class="footer-name ur-display">رنجشِ ہند</p>
+        <p lang="en">A weekly Urdu newspaper. A story runs only when at least two independent outlets report the same facts, and every correction is published in the open.</p>
+      </div>
+      <div lang="en">
+        <h2>Reading</h2>
+        <ul>
+          <li><a href="/archive">Past editions</a></li>
+          <li><a href="/corrections">Corrections</a></li>
         </ul>
       </div>
-      <div>
-        <h5 class="font-bold text-black uppercase tracking-wider mb-2">Publishing Rhythm</h5>
-        <p class="text-[#555] leading-relaxed">
-          Weekly Sunday Edition published at <strong>05:00 AM IST</strong>. Breaking news published upon independent corroboration.
-        </p>
-        <p class="mt-3 text-[11px] text-[#888]">© 2026 Ranjish-e-Hind. All rights reserved.</p>
+      <div lang="en">
+        <h2>Schedule</h2>
+        <p>A new edition every Sunday at 05:00 IST</p>
       </div>
+      <p class="footer-credit" lang="en">© 2026 Ranjish-e-Hind. Made by Mohammed Touseeb as a student project. Not for commercial use.</p>
     </div>
   </footer>
-
 </body>
 </html>

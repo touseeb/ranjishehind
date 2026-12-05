@@ -2,27 +2,37 @@
 
 {% block title %}رنجشِ ہند — شمارہ {{ edition.edition_number if edition else 'تازہ ترین' }}{% endblock %}
 
-{% block edition_meta %}
-  {% if edition %}
-    <span>شمارہ {{ edition.edition_number }}</span> • <bdi dir="ltr">{{ edition.publish_date_ist.strftime('%d %B %Y') }} (IST)</bdi>
-  {% else %}
-    Live Broadsheet Edition
+{% macro sources(a) -%}
+  {%- set n = (a.sources_cited or []) | length -%}
+  <span class="src-count">{{ n }} ذرائع</span>
+{%- endmacro %}
+
+{% block folio %}
+{% if edition %}
+<div class="folio" lang="en">
+  <div class="folio-items">
+    <strong>Edition #{{ edition.edition_number }}</strong>
+    <span>{{ edition.publish_date_ist.strftime('%A, %-d %B %Y') }}</span>
+    <span>{{ articles | length }} stories</span>
+  </div>
+  {% if edition.pdf_url %}
+  <a href="{{ edition.pdf_url }}" class="btn" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>
+    Print edition (PDF)
+  </a>
   {% endif %}
+</div>
+{% else %}
+{{ super() }}
+{% endif %}
 {% endblock %}
 
 {% block content %}
 {% if not edition or not articles %}
-  <!-- Empty State -->
-  <div class="text-center py-20 bg-white border border-[#e5e5e0] rounded p-8">
-    <h2 class="font-masthead text-3xl font-bold mb-3">اخبار کی تیاری جاری ہے</h2>
-    <p class="text-sm text-[#666] max-w-md mx-auto">
-      No published edition is currently available. News discovery and research feeds are actively running. Check back Sunday at 05:00 AM IST or explore the archive.
-    </p>
-    <div class="mt-6">
-      <a href="/archive" class="text-xs uppercase font-bold tracking-wider px-4 py-2 border border-black hover:bg-black hover:text-white transition">
-        Browse Archive
-      </a>
-    </div>
+  <div class="empty">
+    <h2 class="ur-display">اخبار کی تیاری جاری ہے</h2>
+    <p lang="en">The next edition is being prepared. A new edition is published every Sunday at 05:00 IST.</p>
+    <a href="/archive" class="btn" lang="en">Past editions</a>
   </div>
 {% else %}
 
@@ -35,250 +45,90 @@
     'SCIENCE_ENVIRONMENT': 'سائنس و ماحولیات',
     'SPORTS': 'کھیل'
   } %}
-
   {% set cat_en = {
     'NATIONAL': 'National',
     'POLITICS': 'Politics',
     'ECONOMY': 'Economy',
-    'JUDICIARY_LAW': 'Judiciary & Law',
+    'JUDICIARY_LAW': 'Judiciary and law',
     'INTERNATIONAL': 'International',
-    'SCIENCE_ENVIRONMENT': 'Science & Environment',
+    'SCIENCE_ENVIRONMENT': 'Science and environment',
     'SPORTS': 'Sports'
   } %}
 
-  <!-- Edition Action Header -->
-  <div class="flex flex-wrap justify-between items-center mb-6 pb-2 border-b border-[#e5e5e0] text-xs">
-    <div class="flex items-center space-x-3">
-      <span class="font-bold text-black uppercase tracking-wider">Weekly Broadsheet • Edition #{{ edition.edition_number }}</span>
-      <span class="text-[#888]">•</span>
-      <span class="text-[#555]">{{ articles | length }} Verified Reports Curated</span>
-    </div>
-    {% if edition.pdf_url %}
-    <div>
-      <a href="{{ edition.pdf_url }}" target="_blank" class="inline-flex items-center space-x-1.5 px-3 py-1 bg-[#1a365d] text-white rounded text-xs font-semibold hover:bg-[#12243f] transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-        <span>Download Complete Print Edition (PDF)</span>
-      </a>
-    </div>
-    {% endif %}
-  </div>
+  {% set lead = articles[0] %}
+  {% set rest = articles[4:] %}
+  {% set ns = namespace(cats=[]) %}
+  {% for a in rest %}{% if a.category not in ns.cats %}{% set ns.cats = ns.cats + [a.category] %}{% endif %}{% endfor %}
 
-  <!-- ========================================== -->
-  <!-- PART 1: ABOVE THE FOLD (3-COLUMN BROADSHEET) -->
-  <!-- ========================================== -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-10">
-
-    <!-- Column 1: Edariya (Editorial Column) - 3 cols -->
-    <aside class="lg:col-span-3 border-t lg:border-t-0 lg:border-r border-[#d5d5d0] lg:pr-6 pt-4 lg:pt-0" dir="rtl">
-      <div class="bg-[#fafaf7] p-5 border border-[#e5e5e0] mb-6">
-        <div class="border-b-2 border-[#121212] pb-2 mb-3">
-          <span class="text-[11px] uppercase tracking-wider text-[#888] font-sans font-semibold block text-left" dir="ltr">Institutional Column</span>
-          <h3 class="font-masthead text-2xl font-bold text-[#7a1f24] m-0">اداریہ</h3>
-        </div>
-        <div class="font-urdu-body text-sm leading-[1.85] text-[#222]">
-          {{ edition.editorial_intro_urdu | replace('\n', '<br>') | safe }}
-        </div>
+  <div class="front">
+    <article class="lead">
+      <p class="kicker">{{ cat_names.get(lead.category, lead.category) }}</p>
+      <h2 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a></h2>
+      {% if lead.subheadline_urdu %}
+      <p class="standfirst">{{ lead.subheadline_urdu }}</p>
+      {% endif %}
+      {% if lead.key_takeaways_urdu %}
+      <ul class="takeaways">
+        {% for t in lead.key_takeaways_urdu %}<li>{{ t }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      <div class="lead-body ur-text">
+        {% for p in (lead.body_urdu | truncate(700, False, '…', 0)).split('\n\n') if p.strip() %}<p>{{ p }}</p>{% endfor %}
       </div>
+      <a class="more" href="/article/{{ lead.slug }}" lang="en">Continue reading</a>
+      {% if lead.sources_cited %}
+      <p class="confirmed">ذرائع: {% for s in lead.sources_cited %}<b>{{ s }}</b>{{ '، ' if not loop.last }}{% endfor %}</p>
+      {% endif %}
+    </article>
 
-      <!-- Sections in this issue -->
-      <div class="border border-[#e5e5e0] p-4 bg-white">
-        <h4 class="text-xs font-sans font-bold uppercase tracking-wider text-black mb-3 border-b pb-1 text-left" dir="ltr">Sections in This Issue</h4>
-        <ul class="space-y-2.5 text-xs font-sans text-left" dir="ltr">
-          {% set categories = [] %}
-          {% for a in articles %}
-            {% if a.category not in categories %}
-              {% set _ = categories.append(a.category) %}
-              <li class="flex justify-between items-center text-[#555] gap-2">
-                <span class="font-semibold text-black tracking-wide">{{ cat_en.get(a.category, a.category) }}</span>
-                <span class="bg-[#f0f0ec] px-2 py-0.5 rounded text-[11px] font-mono text-[#333] shrink-0">{{ articles | selectattr('category', 'equalto', a.category) | list | length }}</span>
-              </li>
-            {% endif %}
-          {% endfor %}
-        </ul>
-      </div>
-    </aside>
-
-    <!-- Column 2: Lead Story (Center 6 cols) -->
-    <section class="lg:col-span-6" dir="rtl">
-      {% set lead = articles[0] %}
-      <article class="border-b-2 border-[#121212] pb-6">
-        <div class="flex items-center justify-between text-xs text-[#888] font-sans mb-3" dir="ltr">
-          <span class="bg-[#7a1f24] text-white px-2 py-0.5 font-bold uppercase tracking-wider text-[10px] rounded-sm">Lead Story</span>
-          <span class="broadsheet-tag">{{ cat_en.get(lead.category, lead.category) }}</span>
-        </div>
-
-        <h2 class="font-urdu-headline text-2xl md:text-3xl font-bold text-[#121212] leading-[2.3] mb-3">
-          <a href="/article/{{ lead.slug }}" class="hover:text-[#7a1f24] transition">
-            {{ lead.headline_urdu }}
-          </a>
-        </h2>
-
-        {% if lead.subheadline_urdu %}
-        <h4 class="font-urdu-body text-base text-[#444] font-semibold mb-4 leading-[1.8]">
-          {{ lead.subheadline_urdu }}
-        </h4>
-        {% endif %}
-
-        {% if lead.key_takeaways_urdu %}
-        <div class="bg-[#fafaf7] border-r-4 border-[#7a1f24] p-4 my-4 rounded-sm text-xs font-urdu-body text-[#333] space-y-1.5 leading-[1.8]">
-          {% for t in lead.key_takeaways_urdu %}
-            <div>• {{ t }}</div>
-          {% endfor %}
-        </div>
-        {% endif %}
-
-        <div class="font-urdu-body text-base leading-[1.85] text-[#222] mb-5">
-          {{ lead.body_urdu }}
-        </div>
-
-        <div class="flex flex-wrap justify-between items-center pt-3 font-sans text-xs border-t border-[#eee] gap-2" dir="ltr">
-          <div class="flex items-center space-x-2">
-            <span class="badge-verified">Verified</span>
-            <span class="text-[#777] text-[11px]">Sources: {{ lead.sources_cited | join(', ') }}</span>
-          </div>
-          <a href="/article/{{ lead.slug }}" class="font-bold text-[#7a1f24] hover:underline flex items-center">
-            Article Record & Evidence →
-          </a>
-        </div>
+    <section aria-label="Focus reports">
+      {% for a in articles[1:4] %}
+      <article class="story">
+        <p class="kicker">{{ cat_names.get(a.category, a.category) }}</p>
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        <p class="story-excerpt">{{ a.body_urdu | truncate(170, False, '…', 0) }}</p>
+        <p class="meta">{{ sources(a) }}</p>
       </article>
+      {% endfor %}
     </section>
 
-    <!-- Column 3: Front-Page Major Focus Reports (Right 3 cols) -->
-    <aside class="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-[#d5d5d0] lg:pl-6 pt-4 lg:pt-0" dir="rtl">
-      <div class="border-b-2 border-[#121212] pb-2 mb-4">
-        <span class="text-[11px] uppercase tracking-wider text-[#888] font-sans font-semibold block text-left" dir="ltr">Focus Reports</span>
-        <h4 class="font-masthead text-xl font-bold text-black m-0">اہم ملکی و بین الاقوامی تجزیے</h4>
-      </div>
-
-      <div class="space-y-6">
-        {% for a in articles[1:4] %}
-        <article class="border-b border-[#eee] pb-5">
-          <div class="flex items-center justify-between mb-2 text-xs font-sans" dir="ltr">
-            <span class="broadsheet-tag">{{ cat_en.get(a.category, a.category) }}</span>
-            <span class="badge-verified text-[10px]">Verified</span>
-          </div>
-          <h3 class="font-urdu-card-title text-base text-[#121212] leading-[1.7] mb-2">
-            <a href="/article/{{ a.slug }}" class="hover:text-[#7a1f24] transition">
-              {{ a.headline_urdu }}
-            </a>
-          </h3>
-          <p class="font-urdu-body text-xs text-[#555] leading-[1.8] line-clamp-3 mb-2">
-            {{ a.body_urdu[:180] }}...
-          </p>
-          <div class="text-left font-sans text-[11px]" dir="ltr">
-            <a href="/article/{{ a.slug }}" class="text-[#7a1f24] font-semibold hover:underline">Read report →</a>
-          </div>
-        </article>
-        {% endfor %}
-      </div>
+    <aside>
+      <h2 class="col-title ur-display">اداریہ</h2>
+      <div class="editorial">{{ edition.editorial_intro_urdu or '' }}</div>
+      {% if ns.cats %}
+      <nav class="contents" aria-label="Sections">
+        <h2 lang="en">Inside this edition</h2>
+        <ul>
+          {% for c in ns.cats %}
+          <li>
+            <a href="#{{ c | lower }}">{{ cat_names.get(c, c) }}</a>
+            <span class="meta">{{ rest | selectattr('category', 'equalto', c) | list | length }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </nav>
+      {% endif %}
     </aside>
-
   </div>
 
-  <!-- ========================================== -->
-  <!-- PART 2: SECTIONAL BROADSHEET GRIDS -->
-  <!-- ========================================== -->
-
-  <!-- SECTION A: NATIONAL & PARLIAMENTARY AFFAIRS -->
-  <div class="broadsheet-double-rule"></div>
-  <div class="flex flex-wrap justify-between items-center pb-2 mb-6 border-b-2 border-[#121212]">
-    <div class="flex items-center space-x-3">
-      <span class="bg-[#121212] text-white px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider">Section I</span>
-      <h3 class="font-display-en text-lg font-bold uppercase tracking-wider text-black">National & Parliamentary Record</h3>
+  <div class="sections">
+  {% for c in ns.cats %}
+  <section class="section" id="{{ c | lower }}">
+    <header class="section-head">
+      <h2 class="ur-display">{{ cat_names.get(c, c) }}</h2>
+      <span class="label" lang="en">{{ cat_en.get(c, c) }}</span>
+    </header>
+    <div class="section-grid">
+      {% for a in rest if a.category == c %}
+      <article class="story">
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        <p class="story-excerpt">{{ a.body_urdu | truncate(220, False, '…', 0) }}</p>
+        <p class="meta">{{ sources(a) }}</p>
+      </article>
+      {% endfor %}
     </div>
-    <span class="font-masthead text-xl font-bold text-[#7a1f24]">قومی و پارلیمانی امور</span>
-  </div>
-
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12" dir="rtl">
-    {% for a in articles[4:7] %}
-    <article class="border border-[#e5e5e0] p-4 bg-white flex flex-col justify-between">
-      <div>
-        <div class="flex items-center justify-between text-xs font-sans mb-2" dir="ltr">
-          <span class="broadsheet-tag">{{ cat_en.get(a.category, a.category) }}</span>
-          <span class="badge-verified text-[10px]">Verified</span>
-        </div>
-        <h4 class="font-urdu-card-title text-base text-[#121212] leading-[1.7] mb-2">
-          <a href="/article/{{ a.slug }}" class="hover:text-[#7a1f24] transition">
-            {{ a.headline_urdu }}
-          </a>
-        </h4>
-        <p class="font-urdu-body text-xs text-[#444] leading-[1.8] mb-4">
-          {{ a.body_urdu[:220] }}...
-        </p>
-      </div>
-      <div class="pt-3 border-t border-[#f0f0ec] text-left font-sans text-xs" dir="ltr">
-        <a href="/article/{{ a.slug }}" class="text-[#7a1f24] font-semibold hover:underline">Read full story →</a>
-      </div>
-    </article>
-    {% endfor %}
-  </div>
-
-  <!-- SECTION B: ECONOMY, COMMERCE & INTERNATIONAL -->
-  <div class="broadsheet-double-rule"></div>
-  <div class="flex flex-wrap justify-between items-center pb-2 mb-6 border-b-2 border-[#121212]">
-    <div class="flex items-center space-x-3">
-      <span class="bg-[#121212] text-white px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider">Section II</span>
-      <h3 class="font-display-en text-lg font-bold uppercase tracking-wider text-black">Economy, Agriculture & World Affairs</h3>
-    </div>
-    <span class="font-masthead text-xl font-bold text-[#7a1f24]">معیشت، زرعی پیداوار و عالمی امور</span>
-  </div>
-
-  <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12" dir="rtl">
-    {% for a in articles[7:11] %}
-    <article class="border border-[#e5e5e0] p-4 bg-white flex flex-col justify-between">
-      <div>
-        <div class="flex items-center justify-between text-xs font-sans mb-2" dir="ltr">
-          <span class="broadsheet-tag">{{ cat_en.get(a.category, a.category) }}</span>
-          <span class="badge-verified text-[10px]">Verified</span>
-        </div>
-        <h4 class="font-urdu-card-title text-sm text-[#121212] leading-[1.7] mb-2">
-          <a href="/article/{{ a.slug }}" class="hover:text-[#7a1f24] transition">
-            {{ a.headline_urdu }}
-          </a>
-        </h4>
-        <p class="font-urdu-body text-xs text-[#555] leading-[1.8] mb-3">
-          {{ a.body_urdu[:180] }}...
-        </p>
-      </div>
-      <div class="pt-3 border-t border-[#f0f0ec] text-left font-sans text-xs" dir="ltr">
-        <a href="/article/{{ a.slug }}" class="text-[#7a1f24] font-semibold hover:underline">Read report →</a>
-      </div>
-    </article>
-    {% endfor %}
-  </div>
-
-  <!-- SECTION C: SCIENCE, ENVIRONMENT, HEALTH & SPORTS -->
-  <div class="broadsheet-double-rule"></div>
-  <div class="flex flex-wrap justify-between items-center pb-2 mb-6 border-b-2 border-[#121212]">
-    <div class="flex items-center space-x-3">
-      <span class="bg-[#121212] text-white px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider">Section III</span>
-      <h3 class="font-display-en text-lg font-bold uppercase tracking-wider text-black">Science, Environment, Healthcare & Sports</h3>
-    </div>
-    <span class="font-masthead text-xl font-bold text-[#7a1f24]">سائنس، ماحولیات، صحت و کھیل</span>
-  </div>
-
-  <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12" dir="rtl">
-    {% for a in articles[11:15] %}
-    <article class="border border-[#e5e5e0] p-4 bg-white flex flex-col justify-between">
-      <div>
-        <div class="flex items-center justify-between text-xs font-sans mb-2" dir="ltr">
-          <span class="broadsheet-tag">{{ cat_en.get(a.category, a.category) }}</span>
-          <span class="badge-verified text-[10px]">Verified</span>
-        </div>
-        <h4 class="font-urdu-card-title text-sm text-[#121212] leading-[1.7] mb-2">
-          <a href="/article/{{ a.slug }}" class="hover:text-[#7a1f24] transition">
-            {{ a.headline_urdu }}
-          </a>
-        </h4>
-        <p class="font-urdu-body text-xs text-[#555] leading-[1.8] mb-3">
-          {{ a.body_urdu[:180] }}...
-        </p>
-      </div>
-      <div class="pt-3 border-t border-[#f0f0ec] text-left font-sans text-xs" dir="ltr">
-        <a href="/article/{{ a.slug }}" class="text-[#7a1f24] font-semibold hover:underline">Read report →</a>
-      </div>
-    </article>
-    {% endfor %}
+  </section>
+  {% endfor %}
   </div>
 
 {% endif %}
