@@ -7,12 +7,12 @@
 
 ## 🌟 Key Features
 
-- **Automated News Discovery**: Ingests national and international developments via RSS/Atom feeds from verified wire services and publications.
+- **Daily Kerala Desk**: Up to four Kerala stories a day in Urdu, each carried by at least two independent outlets. Runs at 06:00 IST; an 18:00 IST run fills any gap. One Gemini request per story.
 - **Deduplication & Clustering**: 64-bit signed SimHash (3-gram shingles) deduplication and semantic event clustering.
 - **Adversarial Multi-Source Verification**: Atomic claim decomposition with cross-examination across independent news sources. Strict veracity classification (`VERIFIED`, `UNVERIFIED`, `DISPUTED`, `UNSUPPORTED`) and sensitivity triage (legal, defamation, casualty checks).
 - **AI Editorial Composition & Classical Urdu Prose**: Nastaliq headline composition and formal Naskh body journalism adhering to classical journalistic standards (*Ba-muhavara aur Faseeh Urdu*).
 - **Zero-Hallucination Goldfish Audit**: Independent subagent adversarial review validating that every figure, quote, and entity in the Urdu text is grounded in verified evidence.
-- **Weekly Sunday 05:00 AM IST Publishing Gate**: Strict 6-point preflight validation gate (story count, veracity threshold, category diversity, complete Urdu prose, Edariya, checksum).
+- **Weekly Edition, Sunday 05:00 AM IST**: Binds the daily stories not yet in an edition into one PDF. Uses no AI.
 - **Print-Ready A3 Vector PDF**: High-fidelity broadsheet styling rendered via WeasyPrint using local `Noto Nastaliq Urdu` and `Noto Naskh Arabic` typography.
 - **Bilingual Reader Web Portal**: English navigation and metadata chrome with right-to-left (RTL) Urdu broadsheet front page, article view with evidence accordion, permanent archive, and transparent corrections ledger.
 - **Editorial Admin Studio**: Live newsroom dashboard, source management, cluster inspector, manual publication trigger, and Argon2id session authentication.
@@ -70,7 +70,7 @@ app/
 ├── models/            # Declarative SQLAlchemy models (PostgreSQL & SQLite cross-compatible)
 ├── ingestion/         # Trafilatura cleaner, SimHash deduplication, Clustering, Feed poller
 ├── research/          # Atomic claim extractor, Adversarial cross-verifier, Sensitivity triage
-├── editorial/         # Multi-factor scorer, 15-story selector, Urdu writer, Edariya, Goldfish audit
+├── editorial/         # Multi-factor scorer, Urdu writer, Goldfish audit
 ├── publishing/        # APScheduler (Sunday 5:00 AM IST), Preflight gate, WeasyPrint PDF compiler, Notifiers
 └── web/               # Public broadsheet routes, Admin studio routes, Auth session handlers
 ```

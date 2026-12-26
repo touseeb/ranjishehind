@@ -165,6 +165,10 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 .story-foot .meta { margin-top: 0; }
 .story-foot .confirmed { flex: 1; min-width: 200px; margin-top: 12px; }
 
+/* Date beside a headline: small, and never split across lines */
+.story-date { font: 14px/1.6 var(--urdu-text); color: var(--ink-3); white-space: nowrap; margin-inline-start: 6px; }
+.article-headline .story-date, .lead-headline .story-date { font-size: 16px; }
+
 /* Share */
 .share {
   display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; margin-inline-start: auto;
@@ -182,14 +186,12 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 /* Daily Kerala desk */
 .daily .section-head { margin-top: 0; }
 .earlier li { padding-block: 12px; border-bottom: 1px solid var(--rule); }
-.earlier a { display: block; font-size: 17px; line-height: 1.9; }
+.earlier a { font-size: 17px; line-height: 1.9; }
 .weekly-card { padding: 16px; background: var(--paper-raised); border-radius: 6px; }
 .earlier + .weekly-card { margin-top: 24px; }
 .weekly-card h2 { font-size: 20px; line-height: 1.9; }
 .weekly-card p { font-size: 14px; color: var(--ink-2); margin-bottom: 12px; }
-.weekly-head { margin-block: 56px 32px; text-align: center; scroll-margin-top: 16px; }
-.weekly-head h2 { font-size: 36px; line-height: 1.9; }
-.weekly-head .folio { margin-top: 8px; }
+.weekly-card .weekly-links { display: flex; gap: 8px; margin: 0; }
 
 .col-title { font-size: 28px; line-height: 1.8; color: var(--accent); padding-bottom: 8px; margin-bottom: 12px; border-bottom: 2px solid var(--rule-strong); }
 .editorial { font-family: var(--urdu-text); font-size: 16px; line-height: 1.9; white-space: pre-line; }
@@ -201,6 +203,7 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 /* Sections below the fold */
 .sections { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; margin-top: 24px; }
 .section { margin-top: 40px; min-width: 0; }
+.section:only-child { grid-column: 1 / -1; }
 .section-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
   padding-top: 8px; margin-bottom: 20px; border-top: 3px double var(--rule-strong); border-bottom: 1px solid var(--rule-strong);
@@ -314,7 +317,7 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
   .front > :nth-child(2) .story:nth-child(3) { animation-delay: 160ms; }
 
   @supports (animation-timeline: view()) {
-    .section .story, .weekly-head, .evidence-block { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+    .section .story, .evidence-block { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
     .progress {
       display: block; position: fixed; inset: 0 0 auto; height: 3px; z-index: 10; background: var(--accent);
       transform-origin: right; animation: fill linear both; animation-timeline: scroll(root);

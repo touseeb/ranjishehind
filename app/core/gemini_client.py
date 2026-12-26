@@ -1,18 +1,18 @@
 """Google Gemini client integration for Ranjish-e-Hind.
 
-Provides journalistic Urdu article composition, weekly Edariya synthesis,
-and adversarial editorial auditing powered by Gemini, with graceful fallback
+Provides journalistic Urdu article composition and adversarial editorial auditing powered by Gemini, with graceful fallback
 to deterministic heuristics when API key is missing or unavailable.
 """
 from __future__ import annotations
 import asyncio
 import json
+import re
 import time
 from collections import deque
 from typing import TYPE_CHECKING, Optional
 from pydantic import BaseModel, Field
 from app.core.config import settings
-from app.editorial.schemas import UrduArticleComposition, EdariyaComposition, GoldfishAuditResult
+from app.editorial.schemas import UrduArticleComposition, GoldfishAuditResult
 from loguru import logger
 
 if TYPE_CHECKING:
@@ -79,6 +79,8 @@ async def _generate_json(client: genai.Client, prompt: str, schema: type[BaseMod
                 ),
                 timeout=GEMINI_TIMEOUT,
             )
+            if response.usage_metadata:
+                logger.info(f"Gemini request used {response.usage_metadata.total_token_count} tokens")
             return json.loads(response.text)
         except Exception as exc:
             if attempt == GEMINI_ATTEMPTS or not _is_transient(exc):
@@ -87,13 +89,32 @@ async def _generate_json(client: genai.Client, prompt: str, schema: type[BaseMod
             await asyncio.sleep(2 * attempt)
 
 
+# Unicode lays out every major Indic script (Devanagari to Malayalam) in the same order, 128 code points apart,
+# so one table covers them all. Short vowels are dropped, as Urdu does.
+_INDIC_TO_URDU = {
+    0x02: "ن", 0x05: "ا", 0x06: "آ", 0x07: "ا", 0x08: "ای", 0x09: "ا", 0x0A: "او", 0x0F: "اے", 0x10: "اے", 0x13: "او", 0x14: "او",
+    0x15: "ک", 0x16: "کھ", 0x17: "گ", 0x18: "گھ", 0x19: "ن", 0x1A: "چ", 0x1B: "چھ", 0x1C: "ج", 0x1D: "جھ", 0x1E: "ن",
+    0x1F: "ٹ", 0x20: "ٹھ", 0x21: "ڈ", 0x22: "ڈھ", 0x23: "ن", 0x24: "ت", 0x25: "تھ", 0x26: "د", 0x27: "دھ", 0x28: "ن",
+    0x2A: "پ", 0x2B: "پھ", 0x2C: "ب", 0x2D: "بھ", 0x2E: "م", 0x2F: "ی", 0x30: "ر", 0x31: "ر", 0x32: "ل", 0x33: "ل", 0x34: "ل",
+    0x35: "و", 0x36: "ش", 0x37: "ش", 0x38: "س", 0x39: "ہ", 0x3E: "ا", 0x40: "ی", 0x42: "و", 0x47: "ی", 0x48: "ی", 0x4B: "و", 0x4C: "و",
+}
+_INDIC = re.compile(r"[\u0900-\u0d7f]")
+MAX_STRAY_LETTERS = 40  # more than a few words means the draft is not Urdu; leave it for the language check to reject
+
+
+def repair_stray_indic(text: str) -> str:
+    """Gemini sometimes ends an Urdu word in Bengali or Hindi letters; respell them instead of paying for a new draft."""
+    if len(_INDIC.findall(text)) > MAX_STRAY_LETTERS:
+        return text
+    return _INDIC.sub(lambda m: _INDIC_TO_URDU.get((ord(m[0]) - 0x900) % 0x80, ""), text)
+
+
 class _GeminiUrduArticleResponse(BaseModel):
     headline_urdu: str = Field(description="Authentic Nastaliq-style Urdu headline")
     subheadline_urdu: str = Field(description="Explanatory subheadline in Urdu")
-    body_urdu: str = Field(description="Classical Naskh-style journalistic article body in Urdu (300-600 words)")
+    body_urdu: str = Field(description="Classical Naskh-style journalistic article body in Urdu (180-260 words)")
     english_summary: str = Field(description="Concise English summary for record and transparency", max_length=500)
-    key_takeaways_urdu: list[str] = Field(description="3 to 5 key bullet points in Urdu")
-    sources_cited: list[str] = Field(description="Names of cited news agencies or accredited sources")
+    key_takeaways_urdu: list[str] = Field(description="3 key bullet points in Urdu, one short sentence each")
 
 
 async def generate_urdu_article_gemini(
@@ -119,6 +140,7 @@ CRITICAL EDITORIAL GUIDELINES:
 2. Headlines must be elegant, impactful, and written for Nastaliq display without sensationalism.
 3. The body text must be in polished, journalistic Urdu (suitable for Naskh rendering), structured with an informative dateline/lead paragraph, context, and official statements.
 4. Distinguish clearly between confirmed facts, official claims, and pending inquiries.
+5. Write every Urdu field in Urdu (Perso-Arabic) script only. Transliterate names and places; never use Devanagari, Malayalam, or other Indic letters.
 
 STORY DETAILS:
 - Section Category: {category}
@@ -132,61 +154,16 @@ STORY DETAILS:
     try:
         data = await _generate_json(client, prompt, _GeminiUrduArticleResponse, 0.2)
         return UrduArticleComposition(
-            headline_urdu=data["headline_urdu"],
-            subheadline_urdu=data.get("subheadline_urdu"),
-            body_urdu=data["body_urdu"],
+            headline_urdu=repair_stray_indic(data["headline_urdu"]),
+            subheadline_urdu=repair_stray_indic(data.get("subheadline_urdu") or ""),
+            body_urdu=repair_stray_indic(data["body_urdu"]),
             english_summary=data["english_summary"][:500],
-            key_takeaways_urdu=data.get("key_takeaways_urdu", []),
-            sources_cited=data.get("sources_cited", sources) or sources,
+            key_takeaways_urdu=[repair_stray_indic(t) for t in data.get("key_takeaways_urdu", [])],
+            sources_cited=sources,
             fact_check_summary={"provider": "gemini", "model": settings.GEMINI_MODEL},
         )
     except Exception as e:
         logger.warning(f"Gemini Urdu article composition failed ({e}), falling back to deterministic template.")
-        return None
-
-
-class _GeminiEdariyaResponse(BaseModel):
-    title_urdu: str = Field(description="Formal title of the weekly editorial column in Urdu")
-    body_urdu: str = Field(description="Thoughtful, comprehensive editorial column in Urdu analyzing the weekly stories (400-700 words)")
-    english_summary: str = Field(description="Summary of the editorial column in English")
-
-
-async def generate_edariya_gemini(
-    edition_number: int,
-    stories_summary: list[dict],
-) -> Optional[EdariyaComposition]:
-    """Synthesize the weekly editorial column (Edariya) analyzing the 15 selected stories."""
-    client = get_gemini_client()
-    if not client:
-        return None
-
-    digest = "\n".join(
-        f"{i+1}. [{s.get('category', 'NATIONAL')}] {s.get('headline_urdu', '')} — {s.get('english_summary', '')}"
-        for i, s in enumerate(stories_summary[:15])
-    )
-
-    prompt = f"""You are the Senior Editor-in-Chief of 'Ranjish-e-Hind'.
-Write the weekly editorial column ('اداریہ') for Edition #{edition_number}.
-
-The editorial must:
-1. Provide a dignified, statesmanlike perspective on public-interest developments.
-2. Weave together the key themes of national importance, economic trajectory, and constitutional integrity.
-3. Be written in elegant, high-register Urdu prose suitable for a legacy broadsheet.
-4. Offer constructive analysis without partisanship or rhetoric.
-
-WEEKLY STORIES OVERVIEW:
-{digest}
-"""
-
-    try:
-        data = await _generate_json(client, prompt, _GeminiEdariyaResponse, 0.3)
-        return EdariyaComposition(
-            title_urdu=data["title_urdu"],
-            body_urdu=data["body_urdu"],
-            english_summary=data["english_summary"],
-        )
-    except Exception as e:
-        logger.warning(f"Gemini Edariya generation failed ({e}), falling back to deterministic template.")
         return None
 
 

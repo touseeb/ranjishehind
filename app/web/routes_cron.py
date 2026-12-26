@@ -58,12 +58,11 @@ async def cron_weekly_edition(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Trigger idempotent weekly edition discovery, research, verification, PDF upload, and publishing."""
+    """Bind the week's daily stories into the Sunday PDF edition."""
     verify_cron_secret(request)
     result = await run_weekly_edition_job(
         session=db,
         trigger_source="VERCEL_CRON",
-        poll_feeds=True,
     )
     http_status = 500 if result.get("status") == "failed" else 200
     return JSONResponse(content=result, status_code=http_status)
@@ -77,6 +76,18 @@ async def cron_daily_kerala(
     """Publish today's Kerala stories; the evening call tops up a short or failed morning run."""
     verify_cron_secret(request)
     result = await run_daily_kerala_job(session=db)
+
+    # Unattended recovery: if this week's edition failed (e.g. storage was down at 05:00 Sunday),
+    # retry it after each daily run until it publishes or exhausts its attempts.
+    week_key = f"weekly-edition-{get_week_sunday_ist().isoformat()}"
+    edition_run = (
+        await db.execute(select(AutomationRun).where(AutomationRun.idempotency_key == week_key))
+    ).scalar_one_or_none()
+    if edition_run and _needs_retry(edition_run):
+        result["edition_retry"] = await retry_automation_run(
+            session=db, run_id=edition_run.id, trigger_source="VERCEL_CRON_RETRY"
+        )
+
     return JSONResponse(content=result, status_code=500 if result["status"] == "failed" else 200)
 
 
@@ -88,17 +99,6 @@ async def cron_poll_feeds(
     """Trigger RSS/Atom source polling and story clustering."""
     verify_cron_secret(request)
     result = await run_feed_poll_job(session=db, trigger_source="VERCEL_CRON")
-
-    # Unattended recovery: if this week's edition failed (e.g. too few verified stories at 05:00 Sunday),
-    # retry it after each daily poll until it publishes or exhausts its attempts.
-    week_key = f"weekly-edition-{get_week_sunday_ist().isoformat()}"
-    edition_run = (
-        await db.execute(select(AutomationRun).where(AutomationRun.idempotency_key == week_key))
-    ).scalar_one_or_none()
-    if edition_run and _needs_retry(edition_run):
-        result["edition_retry"] = await retry_automation_run(
-            session=db, run_id=edition_run.id, trigger_source="VERCEL_CRON_RETRY"
-        )
 
     http_status = 500 if result.get("status") == "failed" else 200
     return JSONResponse(content=result, status_code=http_status)

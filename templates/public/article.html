@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "public/_share.html" import share %}
+{% from "public/_share.html" import share, dated %}
 
 {% block title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
 {% block meta_description %}{{ article.english_summary[:160] }}{% endblock %}
@@ -41,7 +41,7 @@
 
   <header>
     <p class="kicker">{{ cat_names.get(article.category, article.category) }}</p>
-    <h1 class="article-headline ur-display">{{ article.headline_urdu }}</h1>
+    <h1 class="article-headline ur-display">{{ article.headline_urdu }} {{ dated(article) }}</h1>
     {% if article.subheadline_urdu %}
     <p class="article-standfirst">{{ article.subheadline_urdu }}</p>
     {% endif %}

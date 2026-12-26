@@ -1,4 +1,4 @@
-{% from "public/_share.html" import share %}
+{% from "public/_share.html" import share, dated %}
 {% set lead = daily[0] %}
 <section class="daily" aria-labelledby="daily-title">
   <header class="section-head">
@@ -7,7 +7,7 @@
   </header>
   <div class="front">
     <article class="lead">
-      <h3 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a></h3>
+      <h3 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a> {{ dated(lead) }}</h3>
       {% if lead.subheadline_urdu %}<p class="standfirst">{{ lead.subheadline_urdu }}</p>{% endif %}
       {% if lead.key_takeaways_urdu %}
       <ul class="takeaways">{% for t in lead.key_takeaways_urdu %}<li>{{ t }}</li>{% endfor %}</ul>
@@ -25,7 +25,7 @@
     <section aria-label="More from Kerala">
       {% for a in daily[1:] %}
       <article class="story">
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</h3>
         <p class="story-excerpt">{{ a.body_urdu | truncate(170, False, '…', 0) }}</p>
         <div class="story-foot"><span class="meta src-count">{{ (a.sources_cited or []) | length }} ذرائع</span>{{ share(a) }}</div>
       </article>
@@ -38,8 +38,7 @@
       <ul class="earlier">
         {% for a in earlier %}
         <li>
-          <a class="ur-display" href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a>
-          <span class="meta" lang="en">{{ (a.published_at_ist | ist).strftime('%-d %B') }}</span>
+          <a class="ur-display" href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}
         </li>
         {% endfor %}
       </ul>
@@ -47,8 +46,11 @@
       {% if edition %}
       <div class="weekly-card">
         <h2 class="ur-display">ہفتہ وار شمارہ {{ edition.edition_number }}</h2>
-        <p lang="en">The national edition, {{ edition.publish_date_ist.strftime('%-d %B %Y') }}</p>
-        <a class="btn" href="#weekly" lang="en">Read the weekly edition</a>
+        <p lang="en">Weekly edition, {{ edition.publish_date_ist.strftime('%-d %B %Y') }}</p>
+        <p class="weekly-links" lang="en">
+          <a class="btn" href="/edition/{{ edition.edition_number }}">Read</a>
+          {% if edition.pdf_url %}<a class="btn" href="{{ edition.pdf_url }}" target="_blank" rel="noopener">PDF</a>{% endif %}
+        </p>
       </div>
       {% endif %}
     </aside>

@@ -6,7 +6,6 @@ from app.core.gemini_client import (
     get_gemini_client,
     is_gemini_available,
     generate_urdu_article_gemini,
-    generate_edariya_gemini,
     audit_article_gemini,
 )
 
@@ -45,26 +44,3 @@ async def test_gemini_urdu_article_generation():
         assert any("\u0600" <= ch <= "\u06FF" for ch in composition.body_urdu)
         assert len(composition.body_urdu) > 100
         assert len(composition.english_summary) > 0
-
-
-@pytest.mark.asyncio
-async def test_gemini_edariya_generation():
-    """Verify Gemini synthesizes an Edariya (weekly editorial column) or gracefully falls back."""
-    stories = [
-        {
-            "category": "ECONOMY",
-            "headline_urdu": "ریزرو بینک نے شرح سود برقرار رکھی",
-            "english_summary": "RBI maintained policy repo rate at 6.50%.",
-        },
-        {
-            "category": "INTERNATIONAL",
-            "headline_urdu": "عالمی تجارتی معاہدے پر اتفاق رائے",
-            "english_summary": "Multilateral trade consensus reached at international summit.",
-        },
-    ]
-
-    edariya = await generate_edariya_gemini(edition_number=1, stories_summary=stories)
-    if edariya is not None:
-        assert len(edariya.title_urdu) > 0
-        assert any("\u0600" <= ch <= "\u06FF" for ch in edariya.body_urdu)
-        assert len(edariya.body_urdu) > 150

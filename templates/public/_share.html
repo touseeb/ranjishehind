@@ -4,3 +4,7 @@
   <span aria-live="polite">شیئر کریں</span>
 </button>
 {%- endmacro %}
+
+{% macro dated(a) -%}
+<time class="story-date" datetime="{{ (a.published_at_ist | ist).strftime('%Y-%m-%d') }}">{{ a.published_at_ist | urdu_date }}</time>
+{%- endmacro %}

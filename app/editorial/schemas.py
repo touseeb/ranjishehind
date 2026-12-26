@@ -15,12 +15,6 @@ class StoryScore(BaseModel):
     scoring_notes: dict = Field(default_factory=dict)
 
 
-class EditionSelection(BaseModel):
-    selected_cluster_ids: list[str]
-    lead_story_id: str
-    rationale: str
-
-
 class UrduArticleComposition(BaseModel):
     headline_urdu: str = Field(description="Nastaliq-style Urdu headline")
     subheadline_urdu: Optional[str] = None
@@ -29,12 +23,6 @@ class UrduArticleComposition(BaseModel):
     key_takeaways_urdu: list[str] = Field(default_factory=list, max_length=5)
     sources_cited: list[str] = Field(default_factory=list)
     fact_check_summary: dict = Field(default_factory=dict)
-
-
-class EdariyaComposition(BaseModel):
-    title_urdu: str
-    body_urdu: str
-    english_summary: str
 
 
 class GoldfishAuditResult(BaseModel):

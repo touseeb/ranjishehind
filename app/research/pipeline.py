@@ -1,12 +1,10 @@
 """Production research pipeline orchestration.
 
 Connects story clusters -> linked raw articles -> claim extraction ->
-multi-source cross-verification -> factual eligibility gating -> StoryScore persistence.
+multi-source cross-verification -> factual eligibility gating.
 """
 from __future__ import annotations
-import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -15,9 +13,7 @@ from loguru import logger
 from app.models.cluster import StoryCluster, ClusterArticle
 from app.models.claim import Claim, FactCheck
 from app.models.source import RawArticle
-from app.models.score import StoryScore as StoryScoreModel
 from app.models.edition import PublishedArticle
-from app.editorial.schemas import StoryScore as StoryScoreSchema
 from app.research.claim_extractor import extract_claims_for_cluster
 from app.research.cross_verifier import cross_verify_cluster_claims
 
@@ -154,38 +150,3 @@ async def research_and_verify_clusters(
             )
 
     return summary
-
-
-async def persist_story_scores(session: AsyncSession, scores: list[StoryScoreSchema]) -> None:
-    """Upsert deterministic StoryScore rows into the database for ranking auditability."""
-    now = datetime.now(timezone.utc)
-    for s in scores:
-        cid = uuid.UUID(str(s.cluster_id))
-        existing_res = await session.execute(
-            select(StoryScoreModel).where(StoryScoreModel.cluster_id == cid)
-        )
-        row = existing_res.scalar_one_or_none()
-        if row:
-            row.national_significance = s.national_significance
-            row.international_relevance = s.international_relevance
-            row.public_impact = s.public_impact
-            row.urgency_severity = s.urgency_severity
-            row.source_diversity_factor = s.source_diversity_factor
-            row.aggregate_score = s.aggregate_score
-            row.scoring_notes = s.scoring_notes
-            row.scored_at = now
-        else:
-            session.add(
-                StoryScoreModel(
-                    cluster_id=cid,
-                    national_significance=s.national_significance,
-                    international_relevance=s.international_relevance,
-                    public_impact=s.public_impact,
-                    urgency_severity=s.urgency_severity,
-                    source_diversity_factor=s.source_diversity_factor,
-                    aggregate_score=s.aggregate_score,
-                    scoring_notes=s.scoring_notes,
-                    scored_at=now,
-                )
-            )
-    await session.flush()

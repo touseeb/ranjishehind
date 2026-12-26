@@ -223,7 +223,6 @@ async def trigger_manual_publish(
         publish_date=edition_date,
         idempotency_key=f"weekly-edition-{edition_date.isoformat()}",
         force_retry=True,
-        poll_feeds=True,
     )
     if result.get("status") == "published":
         logger.info(f"Immediate publish successful: Edition #{result.get('edition_number')}")

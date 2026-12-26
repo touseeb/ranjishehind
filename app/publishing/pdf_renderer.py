@@ -5,6 +5,7 @@ system libraries and runs on Vercel (WeasyPrint cannot: it needs the Pango syste
 Fonts: Noto Nastaliq Urdu (headlines), Noto Naskh Arabic (body), Noto Serif (Latin text).
 """
 from __future__ import annotations
+from datetime import date
 import hashlib
 from pathlib import Path
 from fpdf import FPDF
@@ -132,6 +133,13 @@ class _EditionPDF(FPDF):
         self.ln(gap)
 
 
+_URDU_MONTHS = ("جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر")
+
+
+def urdu_date(d: date) -> str:
+    return f"{d.day} {_URDU_MONTHS[d.month - 1]} {d.year}"
+
+
 def _sources_line(sources) -> str:
     return "ذرائع: " + "، ".join(str(s) for s in sources) if sources else ""
 
@@ -159,6 +167,7 @@ def render_edition_pdf_bytes(
     lead, rest = (articles[0], articles[1:]) if articles else (None, [])
     if lead:
         pdf.block(lead.get("headline_urdu", ""), "nastaliq", 26, style="B", leading=1.9, align="R", gray=0)
+        pdf.block(lead.get("date", ""), "naskh", 9, leading=1.6, align="R", gray=110)
         pdf.block(lead.get("subheadline_urdu") or "", "naskh", 13, leading=1.7, align="R", gray=60, after=1)
         pdf.rule(gap=2)
 
@@ -178,6 +187,7 @@ def render_edition_pdf_bytes(
         pdf.keep_space(45)
         pdf.block(article.get("category", ""), "latin", 7.5, leading=1.5, align="R", gray=120)
         pdf.block(article.get("headline_urdu", ""), "nastaliq", 15, style="B", leading=1.9, align="R", gray=0)
+        pdf.block(article.get("date", ""), "naskh", 8, leading=1.6, align="R", gray=110)
         pdf.block(article.get("subheadline_urdu") or "", "naskh", 10.5, leading=1.7, align="R", gray=70, after=0.5)
         pdf.paragraphs(article.get("body_urdu", ""))
         pdf.block(_sources_line(article.get("sources_cited")), "naskh", 8, leading=1.6, align="R", gray=110)

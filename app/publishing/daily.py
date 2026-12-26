@@ -112,53 +112,55 @@ async def publish_daily_kerala(session: AsyncSession, run: AutomationRun | None 
 
     published = held = 0
     _record_stage(run, "WRITING_AUDIT", "running", "Writing Urdu stories")
-    # Two spare drafts cover stories that fail the language check or are held for an editor.
-    batch = ranked[: missing + 2]
+    # One AI request per missing story; a replacement (two at most) is written only when a draft is unusable.
+    queue = ranked[: missing + 2]
     claims_by_cluster = {
-        c.id: list((await session.execute(select(Claim).where(Claim.cluster_id == c.id))).scalars()) for c in batch
+        c.id: list((await session.execute(select(Claim).where(Claim.cluster_id == c.id))).scalars()) for c in queue
     }
-    drafts = await asyncio.gather(
-        *(compose_urdu_article(c, claims_by_cluster[c.id], sources=research.cluster_sources.get(str(c.id))) for c in batch),
-        return_exceptions=True,
-    )
-    for cluster, comp in zip(batch, drafts):
-        if published == missing:
-            break
-        if isinstance(comp, BaseException):
-            logger.warning(f"Daily draft failed for '{cluster.canonical_title[:40]}': {comp}")
-            continue
-        if is_gemini_available() and not (_is_mostly_urdu(comp.headline_urdu) and _is_mostly_urdu(comp.body_urdu)):
-            continue
-        claims = claims_by_cluster[cluster.id]
-        audit = audit_article_heuristic(comp, claims, str(cluster.id))
-        hold = settings.REQUIRE_HUMAN_APPROVAL or any(t in i for i in audit.issues_found for t in SENSITIVE_AUDIT_TAGS)
-        session.add(PublishedArticle(
-            cluster_id=cluster.id,
-            slug=_slugify(cluster.canonical_title),
-            category=KERALA,
-            status="DRAFT" if hold else "APPROVED",
-            reviewed_by_editor=not hold,
-            headline_urdu=comp.headline_urdu,
-            subheadline_urdu=comp.subheadline_urdu,
-            body_urdu=comp.body_urdu,
-            english_summary=comp.english_summary,
-            key_takeaways_urdu=comp.key_takeaways_urdu,
-            # The outlets that actually carried the story, not the model's own list
-            sources_cited=research.cluster_sources.get(str(cluster.id)) or comp.sources_cited,
-            fact_check_summary={
-                **(comp.fact_check_summary or {}),
-                "audit_passed": audit.article_passed,
-                "audit_issues": audit.issues_found,
-                "verified_claims": sum(1 for c in claims if c.veracity == "VERIFIED"),
-                "total_claims": len(claims),
-            },
-            published_at_ist=now_ist,
-            updated_at_ist=now_ist,
-        ))
-        if hold:
-            held += 1
-        else:
-            published += 1
+    while queue and published < missing:
+        size = missing - published
+        batch, queue = queue[:size], queue[size:]
+        drafts = await asyncio.gather(
+            *(compose_urdu_article(c, claims_by_cluster[c.id], sources=research.cluster_sources.get(str(c.id))) for c in batch),
+            return_exceptions=True,
+        )
+        for cluster, comp in zip(batch, drafts):
+            if isinstance(comp, BaseException):
+                logger.warning(f"Daily draft failed for '{cluster.canonical_title[:40]}': {comp}")
+                continue
+            if is_gemini_available() and not (_is_mostly_urdu(comp.headline_urdu) and _is_mostly_urdu(comp.body_urdu)):
+                logger.warning(f"Daily draft is not clean Urdu: '{comp.headline_urdu[:60]}'")
+                continue
+            claims = claims_by_cluster[cluster.id]
+            audit = audit_article_heuristic(comp, claims, str(cluster.id))
+            hold = settings.REQUIRE_HUMAN_APPROVAL or any(t in i for i in audit.issues_found for t in SENSITIVE_AUDIT_TAGS)
+            session.add(PublishedArticle(
+                cluster_id=cluster.id,
+                slug=_slugify(cluster.canonical_title),
+                category=KERALA,
+                status="DRAFT" if hold else "APPROVED",
+                reviewed_by_editor=not hold,
+                headline_urdu=comp.headline_urdu,
+                subheadline_urdu=comp.subheadline_urdu,
+                body_urdu=comp.body_urdu,
+                english_summary=comp.english_summary,
+                key_takeaways_urdu=comp.key_takeaways_urdu,
+                # The outlets that actually carried the story, not the model's own list
+                sources_cited=research.cluster_sources.get(str(cluster.id)) or comp.sources_cited,
+                fact_check_summary={
+                    **(comp.fact_check_summary or {}),
+                    "audit_passed": audit.article_passed,
+                    "audit_issues": audit.issues_found,
+                    "verified_claims": sum(1 for c in claims if c.veracity == "VERIFIED"),
+                    "total_claims": len(claims),
+                },
+                published_at_ist=now_ist,
+                updated_at_ist=now_ist,
+            ))
+            if hold:
+                held += 1
+            else:
+                published += 1
     await session.commit()
     _record_stage(run, "WRITING_AUDIT", "completed", f"Published {published} Kerala stories, {held} held for an editor")
     return {"published": published, "total_today": published_today + published, "held": held}

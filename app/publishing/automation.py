@@ -41,7 +41,6 @@ async def run_weekly_edition_job(
     publish_date: date | None = None,
     idempotency_key: str | None = None,
     force_retry: bool = False,
-    poll_feeds: bool = True,
 ) -> dict:
     """Execute or safely resume the idempotent weekly edition job with persistent monitoring."""
     now_utc = datetime.now(timezone.utc)
@@ -119,7 +118,6 @@ async def run_weekly_edition_job(
             publish_date=target_date,
             idempotency_key=resolved_key,
             run=run,
-            poll_feeds=poll_feeds,
         )
 
         if preflight.passed and edition and edition.status == "PUBLISHED":
@@ -138,14 +136,9 @@ async def run_weekly_edition_job(
                 "pdf_checksum": edition.pdf_checksum,
             }
 
-        # Preflight rejection or pending human review
-        if edition and edition.status == "PENDING_REVIEW":
-            run.status = "PENDING_REVIEW"
-        else:
-            run.status = "FAILED"
-            run.error_stage = run.current_stage
-            run.error_message = "; ".join(preflight.failures) if preflight.failures else "Preflight rejected"
-
+        run.status = "FAILED"
+        run.error_stage = run.current_stage
+        run.error_message = "; ".join(preflight.failures) if preflight.failures else "Preflight rejected"
         run.finished_at = datetime.now(timezone.utc)
         await session.commit()
         return {
@@ -277,7 +270,6 @@ async def retry_automation_run(
             publish_date=target_date,
             idempotency_key=run.idempotency_key,
             force_retry=True,
-            poll_feeds=True,
         )
 
     if run.job_type == "FEED_POLL":

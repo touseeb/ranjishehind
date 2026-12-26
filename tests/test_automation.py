@@ -1,7 +1,7 @@
 """Phase 6 comprehensive tests: Research wiring, Vercel Cron, idempotency, storage, recovery, and monitoring."""
 from __future__ import annotations
 import uuid
-from datetime import datetime, date, timezone
+from datetime import datetime, date, time, timedelta, timezone
 from unittest.mock import patch
 import httpx
 import pytest
@@ -17,15 +17,14 @@ from app.models.user import User
 from app.models.source import Source, RawArticle
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim, FactCheck
-from app.models.score import StoryScore
 from app.models.edition import Edition, PublishedArticle, EditionStory
 from app.models.automation import AutomationRun
 from app.ingestion.feed_poller import poll_single_source
 from app.research.pipeline import research_and_verify_clusters
 from app.publishing.pdf_renderer import render_edition_pdf_bytes, validate_pdf_bytes
 from app.publishing.storage import upload_pdf, StorageConfigurationError
-from app.publishing.publisher import publish_weekly_edition
 from app.publishing.automation import (
+    IST,
     run_weekly_edition_job,
     get_next_scheduled_edition_ist,
     get_week_sunday_ist,
@@ -47,39 +46,24 @@ async def init_db(monkeypatch, tmp_path):
         await conn.run_sync(Base.metadata.drop_all)
 
 
-async def _seed_verified_clusters(session, count: int = 12) -> list[StoryCluster]:
-    """Helper to seed corroborated multi-source clusters across diverse categories."""
-    s1 = Source(name="The Hindu", base_url="https://thehindu.com", feed_url="https://thehindu.com/rss")
-    s2 = Source(name="Reuters", base_url="https://reuters.com", feed_url="https://reuters.com/rss")
-    session.add_all([s1, s2])
-    await session.flush()
-
-    categories = ["NATIONAL", "ECONOMY", "INTERNATIONAL", "SPORTS"]
-    clusters = []
+async def _seed_week_stories(session, count: int = 12, edition_day: date | None = None):
+    """Daily stories published two days before the given (or this week's) Sunday edition."""
+    published = IST.localize(datetime.combine((edition_day or get_week_sunday_ist()) - timedelta(days=2), time(6, 0)))
+    stories = []
     for i in range(count):
-        c = StoryCluster(
-            canonical_title=f"Corroborated National Policy Development Story {i}",
-            event_summary=f"Detailed confirmed summary for development {i} with 100 crore allocation.",
-            category=categories[i % 4],
-            first_article_at=datetime.now(timezone.utc),
-            last_article_at=datetime.now(timezone.utc),
-            article_count=2,
-            source_diversity_count=2,
-        )
-        session.add(c)
+        cluster = StoryCluster(canonical_title=f"Kerala story {i}", event_summary="x",
+                               first_article_at=published, last_article_at=published)
+        session.add(cluster)
         await session.flush()
-
-        claim = Claim(
-            cluster_id=c.id,
-            claim_text=f"Officials confirmed 100 crore allocation for policy development {i}.",
-            veracity="VERIFIED",
-            confidence_score=0.92,
-        )
-        session.add(claim)
-        clusters.append(c)
-
+        stories.append(PublishedArticle(
+            cluster_id=cluster.id, slug=f"kerala-story-{i}", category="KERALA", status="APPROVED",
+            reviewed_by_editor=True, headline_urdu=f"کیرالہ کی خبر نمبر {i}",
+            body_urdu="یہ کیرالہ کی ایک تصدیق شدہ خبر ہے۔", english_summary=f"Story {i}",
+            sources_cited=["The Hindu"], published_at_ist=published, updated_at_ist=published,
+        ))
+    session.add_all(stories)
     await session.commit()
-    return clusters
+    return stories
 
 
 @pytest.mark.asyncio
@@ -217,7 +201,7 @@ async def test_disputed_claims_block_story_publication():
 async def test_duplicate_cron_execution_and_idempotency(monkeypatch):
     monkeypatch.setattr(settings, "CRON_SECRET", "cron-secret-xyz")
     async with AsyncSessionLocal() as session:
-        await _seed_verified_clusters(session, count=12)
+        await _seed_week_stories(session, count=12)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -242,12 +226,11 @@ async def test_duplicate_cron_execution_and_idempotency(monkeypatch):
         assert data2["status"] == "skipped_duplicate"
         assert data2["idempotency_key"] == data1["idempotency_key"]
 
-    # Confirm only 1 Edition and 12 StoryScores exist in DB
     async with AsyncSessionLocal() as session:
         ed_count = await session.scalar(select(func.count(Edition.id)))
-        score_count = await session.scalar(select(func.count(StoryScore.id)))
+        printed = await session.scalar(select(func.count(EditionStory.article_id)))
         assert ed_count == 1
-        assert score_count == 12
+        assert printed == 12
 
 
 @pytest.mark.asyncio
@@ -267,7 +250,7 @@ async def test_concurrent_running_lock_prevents_duplicate_execution():
         )
         await session.commit()
 
-        result = await run_weekly_edition_job(session, trigger_source="VERCEL_CRON", poll_feeds=False)
+        result = await run_weekly_edition_job(session, trigger_source="VERCEL_CRON")
         assert result["status"] == "skipped_in_progress"
 
 
@@ -355,7 +338,7 @@ async def test_persistent_storage_vercel_blob_and_s3_uploads(monkeypatch):
 async def test_failed_upload_prevents_publishing_and_supports_retry_recovery(monkeypatch):
     monkeypatch.setattr(settings, "CRON_SECRET", "cron-secret-retry")
     async with AsyncSessionLocal() as session:
-        await _seed_verified_clusters(session, count=12)
+        await _seed_week_stories(session, count=12)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -401,7 +384,7 @@ async def test_failed_upload_prevents_publishing_and_supports_retry_recovery(mon
 @pytest.mark.asyncio
 async def test_database_failure_does_not_create_falsely_published_edition():
     async with AsyncSessionLocal() as session:
-        await _seed_verified_clusters(session, count=12)
+        await _seed_week_stories(session, count=12)
 
     async with AsyncSessionLocal() as session:
         original_commit = session.commit
@@ -416,7 +399,7 @@ async def test_database_failure_does_not_create_falsely_published_edition():
             await original_commit()
 
         with patch.object(session, "commit", side_effect=fail_final_commit):
-            res = await run_weekly_edition_job(session, trigger_source="VERCEL_CRON", poll_feeds=False)
+            res = await run_weekly_edition_job(session, trigger_source="VERCEL_CRON")
 
         assert res["status"] == "failed"
 
@@ -425,45 +408,6 @@ async def test_database_failure_does_not_create_falsely_published_edition():
         assert pub_count == 0
         run = (await session.execute(select(AutomationRun))).scalar_one()
         assert run.status == "FAILED"
-
-
-@pytest.mark.asyncio
-async def test_human_approval_status_transitions(monkeypatch):
-    monkeypatch.setattr(settings, "REQUIRE_HUMAN_APPROVAL", True)
-    async with AsyncSessionLocal() as session:
-        await _seed_verified_clusters(session, count=12)
-
-        # First run drafts articles & halts at PENDING_REVIEW
-        res1 = await run_weekly_edition_job(
-            session,
-            trigger_source="VERCEL_CRON",
-            publish_date=date(2026, 12, 6),
-            poll_feeds=False,
-        )
-        assert res1["status"] == "pending_review"
-
-        ed = (await session.execute(select(Edition))).scalar_one()
-        assert ed.status == "PENDING_REVIEW"
-
-        # Editor approves all drafted articles
-        articles = (await session.execute(select(PublishedArticle))).scalars().all()
-        assert len(articles) == 12
-        for art in articles:
-            art.status = "APPROVED"
-            art.reviewed_by_editor = True
-        await session.commit()
-
-        # Re-running transitions PENDING_REVIEW -> PUBLISHED without overwriting editor approvals
-        res2 = await run_weekly_edition_job(
-            session,
-            trigger_source="ADMIN_RETRY",
-            publish_date=date(2026, 12, 6),
-            force_retry=True,
-            poll_feeds=False,
-        )
-        assert res2["status"] == "published"
-        ed2 = (await session.execute(select(Edition))).scalar_one()
-        assert ed2.status == "PUBLISHED"
 
 
 @pytest.mark.asyncio
@@ -493,7 +437,7 @@ async def test_admin_monitoring_visibility_and_manual_retry():
         await session.commit()
         run_id = str(failed_run.id)
 
-        await _seed_verified_clusters(session, count=12)
+        await _seed_week_stories(session, count=12, edition_day=date(2026, 12, 6))
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -539,14 +483,30 @@ def test_postgres_url_normalization():
 
 
 @pytest.mark.asyncio
-async def test_insufficient_verified_stories_does_not_publish():
+async def test_edition_takes_each_approved_story_once():
     async with AsyncSessionLocal() as session:
-        await _seed_verified_clusters(session, count=4)
+        stories = await _seed_week_stories(session, count=3, edition_day=date(2026, 12, 6))
+        stories[0].status, stories[0].reviewed_by_editor = "DRAFT", False
+        await session.commit()
+
+        assert (await run_weekly_edition_job(session, publish_date=date(2026, 12, 6)))["status"] == "published"
+        printed = set((await session.execute(select(EditionStory.article_id))).scalars())
+        assert printed == {stories[1].id, stories[2].id}  # the draft waits for an editor
+
+        # Approved later, it makes the next edition, and nothing already printed repeats
+        stories[0].status, stories[0].reviewed_by_editor = "APPROVED", True
+        await session.commit()
+        assert (await run_weekly_edition_job(session, publish_date=date(2026, 12, 13)))["status"] == "published"
+        rows = (await session.execute(select(EditionStory.article_id))).scalars().all()
+        assert len(rows) == 3 and set(rows) == {a.id for a in stories}
+
+
+async def test_week_without_stories_does_not_publish():
+    async with AsyncSessionLocal() as session:
         res = await run_weekly_edition_job(
             session,
             trigger_source="VERCEL_CRON",
             publish_date=date(2026, 12, 6),
-            poll_feeds=False,
         )
         assert res["status"] == "failed"
 
@@ -577,68 +537,8 @@ async def test_cron_request_exposes_vercel_oidc_token_to_storage(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_flagged_story_is_held_while_rest_of_edition_publishes(monkeypatch):
-    import app.publishing.publisher as publisher
-    from app.editorial.schemas import GoldfishAuditResult
-
-    flagged: dict = {}
-    real_audit = publisher.audit_article_heuristic
-
-    def audit(comp, claims, cluster_id):
-        if cluster_id == flagged.get("id"):
-            return GoldfishAuditResult(cluster_id=cluster_id, article_passed=False,
-                                       issues_found=["Casualty figures present: needs a bulletin check."])
-        return real_audit(comp, claims, cluster_id)
-
-    monkeypatch.setattr(publisher, "audit_article_heuristic", audit)
-    async with AsyncSessionLocal() as session:
-        clusters = await _seed_verified_clusters(session, count=12)
-        flagged["id"] = str(clusters[0].id)
-        edition, preflight = await publish_weekly_edition(session, publish_date=date(2026, 12, 6))
-
-        assert preflight.passed and edition.status == "PUBLISHED"
-        assert edition.verification_summary["held_for_review"] == 1
-        held = (await session.execute(
-            select(PublishedArticle).where(PublishedArticle.cluster_id == clusters[0].id)
-        )).scalar_one()
-        assert held.status == "DRAFT"
-        assert (await session.execute(select(EditionStory).where(EditionStory.article_id == held.id))).first() is None
-
-
-@pytest.mark.asyncio
-async def test_english_fallback_draft_is_left_out_when_gemini_is_on(monkeypatch):
-    import app.publishing.publisher as publisher
-    from app.editorial.schemas import UrduArticleComposition
-
-    english: dict = {}
-
-    async def compose(cluster, claims, sources=None):
-        if str(cluster.id) == english.get("id"):  # what the template produces when Gemini fails
-            return UrduArticleComposition(headline_urdu="اہم خبر: Officials confirmed the allocation",
-                                          body_urdu="Officials confirmed the allocation for the policy today.",
-                                          english_summary="x", sources_cited=["PTI"])
-        return UrduArticleComposition(headline_urdu=f"سرکاری پالیسی میں پیش رفت {cluster.canonical_title[-2:]}",
-                                      body_urdu="حکام نے پالیسی کے لیے 100 کروڑ روپے مختص کرنے کی تصدیق کی ہے۔",
-                                      english_summary="Allocation confirmed.", sources_cited=["PTI"])
-
-    monkeypatch.setattr(publisher, "compose_urdu_article", compose)
-    monkeypatch.setattr(publisher, "is_gemini_available", lambda: True)
-    async with AsyncSessionLocal() as session:
-        clusters = await _seed_verified_clusters(session, count=12)
-        english["id"] = str(clusters[3].id)
-        edition, preflight = await publish_weekly_edition(session, publish_date=date(2026, 12, 6))
-
-        assert preflight.passed and edition.status == "PUBLISHED"
-        assert edition.verification_summary["not_drafted"] == 1
-        assert (await session.execute(
-            select(PublishedArticle).where(PublishedArticle.cluster_id == clusters[3].id)
-        )).scalar_one_or_none() is None
-
-
-@pytest.mark.asyncio
 async def test_publish_now_targets_upcoming_sunday_edition(monkeypatch):
     from app.core.security import create_access_token
-    from app.publishing.automation import IST
 
     captured: dict = {}
 
@@ -664,18 +564,18 @@ async def test_publish_now_targets_upcoming_sunday_edition(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_daily_poll_retries_this_weeks_failed_edition(monkeypatch):
+async def test_daily_run_retries_this_weeks_failed_edition(monkeypatch):
     monkeypatch.setattr(settings, "CRON_SECRET", "cron-secret-daily")
     retried: list = []
 
-    async def fake_poll(session, trigger_source):
+    async def fake_daily(session):
         return {"status": "succeeded"}
 
     async def fake_retry(session, run_id, trigger_source):
         retried.append(run_id)
         return {"status": "published"}
 
-    monkeypatch.setattr("app.web.routes_cron.run_feed_poll_job", fake_poll)
+    monkeypatch.setattr("app.web.routes_cron.run_daily_kerala_job", fake_daily)
     monkeypatch.setattr("app.web.routes_cron.retry_automation_run", fake_retry)
     key = f"weekly-edition-{get_week_sunday_ist().isoformat()}"
     async with AsyncSessionLocal() as session:
@@ -688,14 +588,14 @@ async def test_daily_poll_retries_this_weeks_failed_edition(monkeypatch):
     transport = ASGITransport(app=app)
     headers = {"Authorization": "Bearer cron-secret-daily"}
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        resp = await client.get("/api/cron/poll-feeds", headers=headers)
+        resp = await client.get("/api/cron/daily-kerala", headers=headers)
         assert resp.json()["edition_retry"] == {"status": "published"}
         assert retried == [run_id]
 
         async with AsyncSessionLocal() as session:
             (await session.get(AutomationRun, run_id)).attempt_count = 3
             await session.commit()
-        resp = await client.get("/api/cron/poll-feeds", headers=headers)
+        resp = await client.get("/api/cron/daily-kerala", headers=headers)
         assert "edition_retry" not in resp.json()
         assert retried == [run_id]
 

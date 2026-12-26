@@ -11,6 +11,7 @@ from app.ingestion.clusterer import find_or_create_cluster
 from app.main import app
 from app.models.edition import PublishedArticle
 from app.models.source import RawArticle
+from app.publishing.pdf_renderer import urdu_date
 
 FEEDS = daily.KERALA_SOURCES
 STORIES = [
@@ -48,7 +49,10 @@ async def desk(monkeypatch):
         await session.commit()
         return len(STORIES)
 
+    drafted = []
+
     async def fake_compose(cluster, claims, sources=None):
+        drafted.append(cluster.canonical_title)
         return UrduArticleComposition(
             headline_urdu="کیرالہ کی خبر", body_urdu="یہ کیرالہ کی ایک تصدیق شدہ خبر ہے۔ " * 5,
             english_summary=cluster.canonical_title, sources_cited=["model guess"],
@@ -56,6 +60,7 @@ async def desk(monkeypatch):
 
     monkeypatch.setattr(daily, "poll_all_active_sources", fake_poll)
     monkeypatch.setattr(daily, "compose_urdu_article", fake_compose)
+    return drafted
 
 
 async def test_daily_desk_publishes_four_corroborated_stories_once(desk):
@@ -67,6 +72,7 @@ async def test_daily_desk_publishes_four_corroborated_stories_once(desk):
     assert (first["status"], first["published"]) == ("succeeded", 4)
     assert (again["published"], again["total_today"]) == (0, 4)
     assert len(arts) == 4
+    assert len(desk) == 4  # one AI request per story, none on the second run
     summaries = " ".join(a.english_summary for a in arts)
     assert not any(word in summaries for word in ("houseboat", "Muscat", "lottery"))
     assert all(a.category == "KERALA" and len(a.sources_cited) == 2 for a in arts)
@@ -76,11 +82,31 @@ async def test_daily_desk_publishes_four_corroborated_stories_once(desk):
         story = await client.get(f"/article/{arts[0].slug}")
         admin = await client.get("/admin/login")
         font = await client.get("/static/fonts/NotoNaskhArabic-Regular.woff2")
+    today = urdu_date(datetime.now(daily.IST))
+    assert home.text.count(f">{today}</time>") == 4 and f">{today}</time></h1>" in story.text
     assert home.text.count("data-share=") == 4 and "کیرالہ کی تازہ خبریں" in home.text
     assert f'data-share="/article/{arts[0].slug}"' in story.text
     assert "s-maxage=300" in home.headers["cache-control"]
     assert "s-maxage" not in admin.headers.get("cache-control", "")
     assert "immutable" in font.headers["cache-control"]
+
+
+async def test_flagged_story_waits_for_an_editor_and_is_replaced(desk, monkeypatch):
+    from app.editorial.schemas import GoldfishAuditResult
+
+    audited = []
+
+    def audit(comp, claims, cluster_id):
+        issues = [] if audited else ["Casualty figures present: needs a bulletin check."]
+        audited.append(cluster_id)
+        return GoldfishAuditResult(cluster_id=cluster_id, article_passed=not issues, issues_found=issues)
+
+    monkeypatch.setattr(daily, "audit_article_heuristic", audit)
+    async with AsyncSessionLocal() as session:
+        result = await daily.run_daily_kerala_job(session)
+        held = (await session.execute(select(PublishedArticle).where(PublishedArticle.status == "DRAFT"))).scalar_one()
+    assert (result["published"], result["held"]) == (4, 1)
+    assert str(held.cluster_id) == audited[0] and held.reviewed_by_editor is False
 
 
 async def test_daily_cron_needs_the_secret(monkeypatch):

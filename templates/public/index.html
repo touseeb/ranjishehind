@@ -2,14 +2,23 @@
 
 {% block title %}رنجشِ ہند — {% if daily %}کیرالہ کی تازہ خبریں{% else %}شمارہ {{ edition.edition_number if edition else 'تازہ ترین' }}{% endif %}{% endblock %}
 
-{% from "public/_share.html" import share %}
+{% from "public/_share.html" import share, dated %}
 
 {% macro sources(a) -%}
   {%- set n = (a.sources_cited or []) | length -%}
   <span class="src-count">{{ n }} ذرائع</span>
 {%- endmacro %}
 
-{% macro edition_folio() %}
+{% block folio %}
+{% if daily %}
+<div class="folio" lang="en">
+  <div class="folio-items">
+    <strong>{{ (daily[0].published_at_ist | ist).strftime('%A, %-d %B %Y') }}</strong>
+    <span>{{ daily | length }} Kerala {{ 'story' if daily | length == 1 else 'stories' }}</span>
+    <span>Updated at {{ (daily[0].published_at_ist | ist).strftime('%H:%M') }} IST</span>
+  </div>
+</div>
+{% elif edition %}
 <div class="folio" lang="en">
   <div class="folio-items">
     <strong>Edition #{{ edition.edition_number }}</strong>
@@ -23,27 +32,14 @@
   </a>
   {% endif %}
 </div>
-{% endmacro %}
-
-{% block folio %}
-{% if daily %}
-<div class="folio" lang="en">
-  <div class="folio-items">
-    <strong>{{ (daily[0].published_at_ist | ist).strftime('%A, %-d %B %Y') }}</strong>
-    <span>{{ daily | length }} Kerala {{ 'story' if daily | length == 1 else 'stories' }}</span>
-    <span>Updated at {{ (daily[0].published_at_ist | ist).strftime('%H:%M') }} IST</span>
-  </div>
-</div>
-{% elif edition %}
-{{ edition_folio() }}
 {% else %}
 {{ super() }}
 {% endif %}
 {% endblock %}
 
 {% block content %}
-{% if daily %}{% include "public/_daily.html" %}{% endif %}
-{% if daily and (not edition or not articles) %}
+{% if daily %}
+{% include "public/_daily.html" %}
 {% elif not edition or not articles %}
   <div class="empty">
     <h2 class="ur-display">اخبار کی تیاری جاری ہے</h2>
@@ -78,16 +74,10 @@
   {% set ns = namespace(cats=[]) %}
   {% for a in rest %}{% if a.category not in ns.cats %}{% set ns.cats = ns.cats + [a.category] %}{% endif %}{% endfor %}
 
-  {% if daily %}
-  <header class="weekly-head" id="weekly">
-    <h2 class="ur-display">ہفتہ وار شمارہ</h2>
-    {{ edition_folio() }}
-  </header>
-  {% endif %}
   <div class="front">
     <article class="lead">
       <p class="kicker">{{ cat_names.get(lead.category, lead.category) }}</p>
-      <h2 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a></h2>
+      <h2 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a> {{ dated(lead) }}</h2>
       {% if lead.subheadline_urdu %}
       <p class="standfirst">{{ lead.subheadline_urdu }}</p>
       {% endif %}
@@ -110,7 +100,7 @@
       {% for a in articles[1:4] %}
       <article class="story">
         <p class="kicker">{{ cat_names.get(a.category, a.category) }}</p>
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</h3>
         <p class="story-excerpt">{{ a.body_urdu | truncate(170, False, '…', 0) }}</p>
         <div class="story-foot"><span class="meta">{{ sources(a) }}</span>{{ share(a) }}</div>
       </article>
@@ -118,9 +108,9 @@
     </section>
 
     <aside>
-      <h2 class="col-title ur-display">اداریہ</h2>
+      <h2 class="col-title ur-display">{{ 'اس شمارے میں' if (edition.verification_summary or {}).get('compiled_from_daily') else 'اداریہ' }}</h2>
       <div class="editorial">{{ edition.editorial_intro_urdu or '' }}</div>
-      {% if ns.cats %}
+      {% if ns.cats | length > 1 %}
       <nav class="contents" aria-label="Sections">
         <h2 lang="en">Inside this edition</h2>
         <ul>
@@ -146,7 +136,7 @@
     <div class="section-grid">
       {% for a in rest if a.category == c %}
       <article class="story">
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</h3>
         <p class="story-excerpt">{{ a.body_urdu | truncate(220, False, '…', 0) }}</p>
         <div class="story-foot"><span class="meta">{{ sources(a) }}</span>{{ share(a) }}</div>
       </article>

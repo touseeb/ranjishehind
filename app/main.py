@@ -27,7 +27,7 @@ async def scheduled_weekly_publishing():
     async with AsyncSessionLocal() as session:
         try:
             logger.info("Executing scheduled weekly edition publishing cycle (Sunday 05:00 AM IST)...")
-            await run_weekly_edition_job(session, trigger_source="SCHEDULER", poll_feeds=True)
+            await run_weekly_edition_job(session, trigger_source="SCHEDULER")
         except Exception as e:
             logger.error(f"Scheduled weekly publishing failed: {e}")
 

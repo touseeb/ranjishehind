@@ -12,19 +12,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
+from app.publishing.pdf_renderer import urdu_date
+from app.publishing.publisher import IST, to_ist
 from app.models.edition import Edition, PublishedArticle, EditionStory
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim
 from app.models.subscriber import Correction, CorrectionReport
 from loguru import logger
-import pytz
 
 router = APIRouter(tags=["public"])
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
 if not TEMPLATES_DIR.exists():
     TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
-IST = pytz.timezone("Asia/Kolkata")
 STATIC_DIR = TEMPLATES_DIR.parent / "static"
 # Changes whenever the CSS or JS changes, so browsers can keep each version for a year
 templates.env.globals["asset_version"] = hashlib.sha256(
@@ -32,12 +32,8 @@ templates.env.globals["asset_version"] = hashlib.sha256(
 ).hexdigest()[:10]
 
 
-def to_ist(dt: datetime) -> datetime:
-    """Postgres returns UTC; SQLite returns the stored IST clock time without a zone."""
-    return dt.astimezone(IST) if dt.tzinfo else dt
-
-
 templates.env.filters["ist"] = to_ist
+templates.env.filters["urdu_date"] = lambda dt: urdu_date(to_ist(dt))
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -52,8 +48,18 @@ async def home_broadsheet(request: Request, db: AsyncSession = Depends(get_db)):
     )
     edition = result.scalar_one_or_none()
 
+    recent = list((await db.execute(
+        select(PublishedArticle)
+        .where(PublishedArticle.category == "KERALA", PublishedArticle.status == "APPROVED")
+        .order_by(desc(PublishedArticle.published_at_ist), PublishedArticle.created_at)
+        .limit(10)
+    )).scalars())
+    latest_day = to_ist(recent[0].published_at_ist).date() if recent else None
+    daily = [a for a in recent if to_ist(a.published_at_ist).date() == latest_day][:4]
+    earlier = [a for a in recent if a not in daily]
+
     articles = []
-    if edition:
+    if edition and not daily:  # with daily news on the page, the edition is one link
         links_res = await db.execute(
             select(EditionStory)
             .where(EditionStory.edition_id == edition.id)
@@ -62,16 +68,6 @@ async def home_broadsheet(request: Request, db: AsyncSession = Depends(get_db)):
         )
         links = links_res.scalars().all()
         articles = [link.article for link in links if link.article]
-
-    recent = list((await db.execute(
-        select(PublishedArticle)
-        .where(PublishedArticle.category == "KERALA", PublishedArticle.status == "APPROVED")
-        .order_by(desc(PublishedArticle.published_at_ist))
-        .limit(10)
-    )).scalars())
-    latest_day = to_ist(recent[0].published_at_ist).date() if recent else None
-    daily = [a for a in recent if to_ist(a.published_at_ist).date() == latest_day][:4]
-    earlier = [a for a in recent if a not in daily]
 
     return templates.TemplateResponse(
         request=request,

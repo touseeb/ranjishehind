@@ -1,13 +1,10 @@
-"""Human-governed publication pre-flight gatekeeper.
+"""Checks an edition must pass before it is published.
 
-Enforces 7 strict checks before any edition can be published:
-1. Story Count (minimum 10, target 15)
-2. Complete Urdu Typography
-3. Complete Urdu Headlines
-4. Presence of Human-Reviewed Edariya
-5. Category Diversity (at least 3 diverse sections)
-6. Slug Uniqueness
-7. Mandatory Human Editorial Approval (zero unapproved articles permitted)
+1. At least one story
+2. Urdu body text in every story
+3. An Urdu headline on every story
+4. No duplicate slugs
+5. Every story approved
 """
 from __future__ import annotations
 from dataclasses import dataclass, field
@@ -26,11 +23,11 @@ def run_preflight(edition: Edition, articles: list[PublishedArticle]) -> Preflig
     failures: list[str] = []
     checks: dict[str, bool] = {}
 
-    # 1. Story count: minimum 10
-    story_check = len(articles) >= 10
+    # 1. Story count
+    story_check = len(articles) >= 1
     checks["story_count"] = story_check
     if not story_check:
-        failures.append(f"Insufficient stories: {len(articles)} (minimum 10 required)")
+        failures.append("Insufficient stories: the edition is empty")
 
     # 2. Urdu text completeness: every article must have non-empty Urdu body
     urdu_check = all(
@@ -47,27 +44,14 @@ def run_preflight(edition: Edition, articles: list[PublishedArticle]) -> Preflig
     if not headline_check:
         failures.append("One or more articles have missing Urdu headlines")
 
-    # 4. Edariya present
-    edariya_check = bool(edition.editorial_intro_urdu)
-    checks["edariya_present"] = edariya_check
-    if not edariya_check:
-        failures.append("Edariya (editorial column) is missing from this edition")
-
-    # 5. Category diversity: at least 3 different categories
-    categories = {a.category for a in articles}
-    diversity_check = len(categories) >= 3
-    checks["category_diversity"] = diversity_check
-    if not diversity_check:
-        failures.append(f"Insufficient category diversity: only {categories}")
-
-    # 6. No duplicate slugs
+    # 4. No duplicate slugs
     slugs = [a.slug for a in articles]
     slug_check = len(slugs) == len(set(slugs))
     checks["no_duplicate_slugs"] = slug_check
     if not slug_check:
         failures.append("Duplicate article slugs detected in this edition")
 
-    # 7. Mandatory Human Editorial Approval: zero unapproved articles permitted
+    # 5. Mandatory Human Editorial Approval: zero unapproved articles permitted
     approval_check = all(
         getattr(a, "status", "APPROVED") == "APPROVED" and getattr(a, "reviewed_by_editor", True)
         for a in articles
