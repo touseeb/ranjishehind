@@ -165,9 +165,9 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 .story-foot .meta { margin-top: 0; }
 .story-foot .confirmed { flex: 1; min-width: 200px; margin-top: 12px; }
 
-/* Date beside a headline: small, and never split across lines */
-.story-date { font: 14px/1.6 var(--urdu-text); color: var(--ink-3); white-space: nowrap; margin-inline-start: 6px; }
-.article-headline .story-date, .lead-headline .story-date { font-size: 16px; }
+/* Date under a headline, on its own line so it is seen at a glance */
+.story-date { display: block; font: 17px/1.8 var(--urdu-text); color: var(--accent); }
+.article-headline .story-date, .lead-headline .story-date { font-size: 20px; }
 
 /* Share */
 .share {
