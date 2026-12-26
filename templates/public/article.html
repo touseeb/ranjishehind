@@ -2,11 +2,33 @@
 {% from "public/_share.html" import share, dated %}
 
 {% block title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
-{% block meta_description %}{{ article.english_summary[:160] }}{% endblock %}
-{% block og_title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
-{% block og_description %}{{ (article.subheadline_urdu or article.english_summary)[:200] }}{% endblock %}
-{% block og_url %}<meta property="og:url" content="{{ request.base_url }}article/{{ article.slug }}">{% endblock %}
+{% block meta_description %}{{ ((article.subheadline_urdu or '') ~ ' ' ~ article.body_urdu.split() | join(' ')) | trim | truncate(155, False, '…', 0) }}{% endblock %}
 {% block og_type %}article{% endblock %}
+{% block jsonld %}
+{% set url = site_url ~ "/article/" ~ article.slug %}
+<meta property="article:published_time" content="{{ article.published_at_ist | iso }}">
+<script type="application/ld+json">{{ {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "NewsArticle", "@id": url ~ "#article", "mainEntityOfPage": url, "url": url,
+      "headline": article.headline_urdu, "description": self.meta_description() | striptags,
+      "datePublished": article.published_at_ist | iso, "dateModified": article.updated_at_ist | iso,
+      "inLanguage": "ur", "isAccessibleForFree": true,
+      "image": [site_url ~ "/static/img/og.png"],
+      "author": {"@type": "Organization", "name": "Ranjish-e-Hind", "url": site_url ~ "/about"},
+      "publisher": {"@id": site_url ~ "/#organization"}
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "رنجشِ ہند", "item": site_url ~ "/"},
+        {"@type": "ListItem", "position": 2, "name": article.headline_urdu}
+      ]
+    }
+  ]
+} | tojson }}</script>
+{% endblock %}
 
 {% block content %}
 {% set cat_names = {
@@ -41,7 +63,8 @@
 
   <header>
     <p class="kicker">{{ cat_names.get(article.category, article.category) }}</p>
-    <h1 class="article-headline ur-display">{{ article.headline_urdu }} {{ dated(article) }}</h1>
+    <h1 class="article-headline ur-display">{{ article.headline_urdu }}</h1>
+    {{ dated(article) }}
     {% if article.subheadline_urdu %}
     <p class="article-standfirst">{{ article.subheadline_urdu }}</p>
     {% endif %}
@@ -103,9 +126,20 @@
 
     <div class="report-error">
       <span>Found a factual error in this story?</span>
-      <a href="/corrections?report={{ article.slug }}">Report it to the editors</a>
+      <a href="/corrections?report={{ article.slug }}" rel="nofollow">Report it</a>
     </div>
   </section>
+
+  {% if more %}
+  <section class="more-news" aria-labelledby="more-title">
+    <h2 class="col-title ur-display" id="more-title">مزید خبریں</h2>
+    <ul class="earlier">
+      {% for a in more %}
+      <li><a class="ur-display" href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 </div>
 
 <script>

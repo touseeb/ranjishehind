@@ -75,7 +75,6 @@ main.wrap { flex: 1; padding-block: 32px 64px; }
 .topbar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .topbar a { color: var(--ink-2); }
 .topbar a:hover, .topbar a[aria-current="page"] { color: var(--ink); }
-.topbar .studio { color: var(--ink-3); }
 
 /* Masthead */
 .masthead { text-align: center; padding-top: 24px; }
@@ -167,7 +166,7 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 
 /* Date under a headline, on its own line so it is seen at a glance */
 .story-date { display: block; font: 17px/1.8 var(--urdu-text); color: var(--accent); }
-.article-headline .story-date, .lead-headline .story-date { font-size: 20px; }
+.article-headline + .story-date, .lead-headline + .story-date { font-size: 20px; }
 
 /* Share */
 .share {
@@ -185,6 +184,12 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 
 /* Daily Kerala desk */
 .daily .section-head { margin-top: 0; }
+.more-news { margin-top: 48px; }
+.about { font-size: 18px; line-height: 1.95; }
+.about h2:not(:first-child) { font-size: 20px; margin-top: 24px; }
+.about a { color: var(--accent); }
+.panel.about { font-size: 16px; line-height: 1.6; }
+.panel.about > p { font-size: inherit; margin: 12px 0 0; }
 .earlier li { padding-block: 12px; border-bottom: 1px solid var(--rule); }
 .earlier a { font-size: 17px; line-height: 1.9; }
 .weekly-card { padding: 16px; background: var(--paper-raised); border-radius: 6px; }
@@ -215,7 +220,7 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 .section-grid .story-excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 .empty { text-align: center; padding-block: 80px; }
-.empty h2 { font-size: 32px; line-height: 1.9; }
+.empty h1, .empty h2 { font-size: 32px; line-height: 1.9; }
 .empty p { color: var(--ink-2); font-size: 16px; max-width: 32rem; margin: 8px auto 24px; }
 
 /* Article */
@@ -333,7 +338,6 @@ textarea.input { height: auto; padding-block: 10px; line-height: 1.5; resize: ve
 
 @media (max-width: 720px) {
   .wrap { padding-inline: 16px; }
-  .topbar .studio { display: none; }
   .topbar nav { flex-wrap: nowrap; gap: 16px; white-space: nowrap; overflow-x: auto; }
   .masthead-title { font-size: 48px; }
   .front { grid-template-columns: 1fr; }

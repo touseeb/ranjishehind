@@ -15,7 +15,6 @@
 - **Weekly Edition, Sunday 05:00 AM IST**: Binds the daily stories not yet in an edition into one PDF. Uses no AI.
 - **Print-Ready A3 Vector PDF**: High-fidelity broadsheet styling rendered via WeasyPrint using local `Noto Nastaliq Urdu` and `Noto Naskh Arabic` typography.
 - **Bilingual Reader Web Portal**: English navigation and metadata chrome with right-to-left (RTL) Urdu broadsheet front page, article view with evidence accordion, permanent archive, and transparent corrections ledger.
-- **Editorial Admin Studio**: Live newsroom dashboard, source management, cluster inspector, manual publication trigger, and Argon2id session authentication.
 
 ---
 
@@ -32,13 +31,10 @@ source .venv/bin/activate
 ```bash
 # Seed trusted RSS wire sources
 python scripts/seed_sources.py
-
-# Create or verify admin user
-python scripts/create_admin.py --email admin@ranjish.org --password secret
 ```
 
 ### 3. Run the Automated Test Suite
-To run all 35 tests across foundation, ingestion, research, editorial, publishing, web, admin, and end-to-end integration:
+To run all the tests:
 ```bash
 .venv/bin/pytest tests/ -v
 ```
@@ -52,7 +48,6 @@ To run all 35 tests across foundation, ingestion, research, editorial, publishin
 - **Edition Archive**: [http://localhost:8000/archive](http://localhost:8000/archive)
 - **Corrections Ledger**: [http://localhost:8000/corrections](http://localhost:8000/corrections)
 - **Reader Subscription**: [http://localhost:8000/subscribe](http://localhost:8000/subscribe)
-- **Admin Studio**: [http://localhost:8000/admin](http://localhost:8000/admin) (Log in with `admin@ranjish.org` / `secret`)
 - **Health Endpoint**: [http://localhost:8000/api/health](http://localhost:8000/api/health)
 
 ### 5. Automated Database Backups
@@ -66,13 +61,13 @@ To run all 35 tests across foundation, ingestion, research, editorial, publishin
 
 ```text
 app/
-├── core/              # Config, Async SQLAlchemy engine, Argon2id security, AI Gateway
+├── core/              # Config, Async SQLAlchemy engine, AI Gateway
 ├── models/            # Declarative SQLAlchemy models (PostgreSQL & SQLite cross-compatible)
 ├── ingestion/         # Trafilatura cleaner, SimHash deduplication, Clustering, Feed poller
 ├── research/          # Atomic claim extractor, Adversarial cross-verifier, Sensitivity triage
 ├── editorial/         # Multi-factor scorer, Urdu writer, Goldfish audit
 ├── publishing/        # APScheduler (Sunday 5:00 AM IST), Preflight gate, WeasyPrint PDF compiler, Notifiers
-└── web/               # Public broadsheet routes, Admin studio routes, Auth session handlers
+└── web/               # Public broadsheet routes, cron routes
 ```
 
 ---

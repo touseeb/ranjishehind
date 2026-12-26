@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from loguru import logger
@@ -77,7 +79,7 @@ app = FastAPI(
     redoc_url="/api/redoc" if settings.DEBUG else None,
 )
 
-PUBLIC_PAGES = {"/", "/archive", "/corrections", "/sitemap.xml", "/robots.txt"}
+PUBLIC_PAGES = {"/", "/archive", "/corrections", "/about", "/sitemap.xml", "/feed.xml", "/robots.txt"}
 
 
 @app.middleware("http")
@@ -99,7 +101,6 @@ try:
     os.makedirs("static/css", exist_ok=True)
     os.makedirs("static/fonts", exist_ok=True)
     os.makedirs("templates/public", exist_ok=True)
-    os.makedirs("templates/admin", exist_ok=True)
     os.makedirs("templates/pdf", exist_ok=True)
     os.makedirs("editions_pdf", exist_ok=True)
 except OSError:
@@ -114,15 +115,23 @@ if STATIC_DIR.exists():
 if EDITIONS_DIR.exists():
     app.mount("/editions_pdf", StaticFiles(directory=str(EDITIONS_DIR)), name="editions_pdf")
 
-from app.web.routes_public import router as public_router
-from app.web.routes_auth import router as auth_router
-from app.web.routes_admin import router as admin_router
+from app.web.routes_public import router as public_router, templates
 from app.web.routes_cron import router as cron_router
 
+# FastAPI answers HEAD with 405 unless asked; crawlers and link previews use it
+for route in public_router.routes:
+    if "GET" in route.methods:
+        route.methods.add("HEAD")
 app.include_router(public_router)
-app.include_router(auth_router)
-app.include_router(admin_router)
 app.include_router(cron_router)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def error_page(request, exc):
+    """Readers who follow a dead link get a page with a way back, not JSON."""
+    if exc.status_code == 404 and not request.url.path.startswith(("/api/", "/static/")):
+        return templates.TemplateResponse(request=request, name="public/404.html", status_code=404)
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/api/health")

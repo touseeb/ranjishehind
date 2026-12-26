@@ -7,7 +7,8 @@
   </header>
   <div class="front">
     <article class="lead">
-      <h3 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a> {{ dated(lead) }}</h3>
+      <h3 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a></h3>
+      {{ dated(lead) }}
       {% if lead.subheadline_urdu %}<p class="standfirst">{{ lead.subheadline_urdu }}</p>{% endif %}
       {% if lead.key_takeaways_urdu %}
       <ul class="takeaways">{% for t in lead.key_takeaways_urdu %}<li>{{ t }}</li>{% endfor %}</ul>
@@ -25,7 +26,8 @@
     <section aria-label="More from Kerala">
       {% for a in daily[1:] %}
       <article class="story">
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</h3>
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        {{ dated(a) }}
         <p class="story-excerpt">{{ a.body_urdu | truncate(170, False, '…', 0) }}</p>
         <div class="story-foot"><span class="meta src-count">{{ (a.sources_cited or []) | length }} ذرائع</span>{{ share(a) }}</div>
       </article>

@@ -175,8 +175,15 @@ async def test_correction_report_stored():
             follow_redirects=True,
         )
         assert resp.status_code == 200
-        assert "sent to the editorial desk" in resp.text
+        assert "Your report has been saved" in resp.text
 
     async with AsyncSessionLocal() as session:
         report = (await session.execute(select(CorrectionReport))).scalar_one()
         assert report.reporter_email == "reader@example.com"
+
+
+async def test_editor_pages_are_gone():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for path in ("/admin", "/admin/login", "/admin/articles"):
+            assert (await client.get(path)).status_code == 404
+        assert "/admin" not in (await client.get("/")).text

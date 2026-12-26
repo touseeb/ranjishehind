@@ -1,4 +1,3 @@
-import os
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,10 +12,11 @@ class Settings(BaseSettings):
     APP_NAME: str = "Ranjish-e-Hind"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
-    SECRET_KEY: str = "dev-secret-key-32-characters-long-minimum-ranjish"
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8000
     TIMEZONE: str = "Asia/Kolkata"
+    # The one address search engines should index; change it when the site gets its own domain
+    SITE_URL: str = "https://ranjish-e-hind.vercel.app"
 
     # Vercel's Neon integration requires a prefix; it is connected with prefix NEON
     DATABASE_URL: str = Field(
@@ -53,8 +53,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-IS_PRODUCTION = settings.ENVIRONMENT == "production" or bool(os.environ.get("VERCEL"))
-
-# The default and the .env.example placeholder are public in the repo; anyone could forge admin JWTs with them.
-if IS_PRODUCTION and settings.SECRET_KEY.startswith(("dev-secret-key", "change-me")):
-    raise RuntimeError("SECRET_KEY must be set to a private random value in production.")

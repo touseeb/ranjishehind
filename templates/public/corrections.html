@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}Corrections — رنجشِ ہند{% endblock %}
+{% block title %}تصحیحات — Corrections | رنجشِ ہند{% endblock %}
+{% block meta_description %}رنجشِ ہند کی شائع شدہ خبروں کی تصحیحات، اور غلطی کی اطلاع دینے کا فارم۔{% endblock %}
 
 {% block content %}
 <div class="narrow">
@@ -39,7 +40,7 @@
 
   <section class="panel" lang="en" dir="ltr" id="report">
     <h2>Report an error</h2>
-    <p>Tell us what is wrong and link to a source that shows the correct fact. An editor reviews every report.</p>
+    <p>Tell us what is wrong and link to a source that shows the correct fact.</p>
 
     {% if message %}<p class="notice">{{ message }}</p>{% endif %}
 

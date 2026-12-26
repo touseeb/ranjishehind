@@ -3,29 +3,43 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}رنجشِ ہند — Ranjish-e-Hind, Kerala news in Urdu{% endblock %}</title>
+  <title>{% block title %}کیرالہ کی خبریں اردو میں — Kerala News in Urdu | رنجشِ ہند{% endblock %}</title>
   <meta name="description" content="{% block meta_description %}کیرالہ کی خبریں روزانہ اردو میں، اور ہر اتوار ہفتہ وار شمارہ۔ ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
-  <meta name="robots" content="index, follow">
-  <meta property="og:site_name" content="Ranjish-e-Hind (رنجشِ ہند)">
-  <meta property="og:title" content="{% block og_title %}رنجشِ ہند — کیرالہ کی خبریں اردو میں{% endblock %}">
-  <meta property="og:description" content="{% block og_description %}ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
+  {# Search results pages are not content; everything else may show a large preview image #}
+  <meta name="robots" content="{% if request.query_params.get('q') %}noindex, follow{% else %}index, follow, max-image-preview:large{% endif %}">
+  <link rel="canonical" href="{{ site_url }}{{ request.url.path }}">
+  <link rel="alternate" type="application/rss+xml" title="رنجشِ ہند" href="{{ site_url }}/feed.xml">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/img/icon.png">
+  <link rel="apple-touch-icon" href="/static/img/icon.png">
+  <meta property="og:site_name" content="رنجشِ ہند">
+  <meta property="og:title" content="{{ self.title() }}">
+  <meta property="og:description" content="{{ self.meta_description() }}">
   <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:url" content="{{ site_url }}{{ request.url.path }}">
   <meta property="og:locale" content="ur_IN">
-  {% block og_url %}{% endblock %}
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="{% block twitter_title %}رنجشِ ہند (Ranjish-e-Hind){% endblock %}">
-  <meta name="twitter:description" content="{% block twitter_description %}Kerala news in Urdu every day, and a weekly PDF edition every Sunday. Every story is confirmed by at least two independent outlets.{% endblock %}">
-  <script type="application/ld+json">
-  {
+  <meta property="og:image" content="{{ site_url }}/static/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="رنجشِ ہند — کیرالہ کی خبریں اردو میں">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{{ {
     "@context": "https://schema.org",
-    "@type": "NewsMediaOrganization",
-    "name": "Ranjish-e-Hind",
-    "alternateName": "رنجشِ ہند",
-    "url": "https://ranjish-e-hind.vercel.app",
-    "description": "Kerala news in Urdu every day, and a weekly PDF edition every Sunday. Every story is confirmed by at least two independent outlets.",
-    "inLanguage": "ur"
-  }
-  </script>
+    "@graph": [
+      {
+        "@type": "NewsMediaOrganization", "@id": site_url ~ "/#organization",
+        "name": "Ranjish-e-Hind", "alternateName": "رنجشِ ہند", "url": site_url ~ "/",
+        "logo": {"@type": "ImageObject", "url": site_url ~ "/static/img/icon.png", "width": 192, "height": 192},
+        "description": "Kerala news in Urdu every day, and a weekly PDF edition every Sunday.",
+        "publishingPrinciples": site_url ~ "/about", "correctionsPolicy": site_url ~ "/corrections"
+      },
+      {
+        "@type": "WebSite", "@id": site_url ~ "/#website", "url": site_url ~ "/",
+        "name": "Ranjish-e-Hind", "alternateName": "رنجشِ ہند", "inLanguage": "ur",
+        "publisher": {"@id": site_url ~ "/#organization"}
+      }
+    ]
+  } | tojson }}</script>
+  {% block jsonld %}{% endblock %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" href="/static/fonts/NotoNastaliqUrdu-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -44,12 +58,13 @@
         <a href="/archive" {% if path == '/archive' %}aria-current="page"{% endif %}>Archive</a>
         <a href="/corrections" {% if path == '/corrections' %}aria-current="page"{% endif %}>Corrections</a>
       </nav>
-      <a href="/admin" class="studio">Editor login</a>
     </div>
   </header>
 
   <div class="masthead wrap">
-    <h1 class="masthead-title ur-display"><a href="/">رنجشِ ہند</a></h1>
+    {# The page's own headline is its h1; the masthead is one only where there is no other #}
+    {% set masthead = 'h1' if path == '/' or path.startswith('/edition') else 'p' %}
+    <{{ masthead }} class="masthead-title ur-display"><a href="/">رنجشِ ہند</a></{{ masthead }}>
     <p class="tagline" lang="en">Kerala news in Urdu every day, and a weekly PDF edition every Sunday. Every story is confirmed by at least two independent outlets.</p>
     {% block folio %}<div class="folio" lang="en"><div class="folio-items">{% block edition_meta %}<span>Kerala news every morning</span><span>Weekly PDF edition on Sundays</span>{% endblock %}</div></div>{% endblock %}
   </div>
@@ -69,6 +84,7 @@
         <ul>
           <li><a href="/archive">Past editions</a></li>
           <li><a href="/corrections">Corrections</a></li>
+          <li><a href="/about">About</a></li>
         </ul>
       </div>
       <div lang="en">

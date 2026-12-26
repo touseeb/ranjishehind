@@ -80,14 +80,14 @@ async def test_daily_desk_publishes_four_corroborated_stories_once(desk):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         home = await client.get("/")
         story = await client.get(f"/article/{arts[0].slug}")
-        admin = await client.get("/admin/login")
+        health = await client.get("/api/health")
         font = await client.get("/static/fonts/NotoNaskhArabic-Regular.woff2")
     today = urdu_date(datetime.now(daily.IST))
-    assert home.text.count(f">{today}</time>") == 4 and f">{today}</time></h1>" in story.text
+    assert home.text.count(f">{today}</time>") == 4 and f">{today}</time>" in story.text
     assert home.text.count("data-share=") == 4 and "کیرالہ کی تازہ خبریں" in home.text
     assert f'data-share="/article/{arts[0].slug}"' in story.text
     assert "s-maxage=300" in home.headers["cache-control"]
-    assert "s-maxage" not in admin.headers.get("cache-control", "")
+    assert "s-maxage" not in health.headers.get("cache-control", "")
     assert "immutable" in font.headers["cache-control"]
 
 

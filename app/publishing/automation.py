@@ -249,9 +249,9 @@ async def run_feed_poll_job(
 async def retry_automation_run(
     session: AsyncSession,
     run_id: uuid.UUID,
-    trigger_source: str = "ADMIN_RETRY",
+    trigger_source: str,
 ) -> dict:
-    """Manually retry a failed or pending-review AutomationRun."""
+    """Retry a failed AutomationRun."""
     run = await session.get(AutomationRun, run_id)
     if not run:
         return {"status": "not_found"}

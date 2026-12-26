@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}رنجشِ ہند — {% if daily %}کیرالہ کی تازہ خبریں{% else %}شمارہ {{ edition.edition_number if edition else 'تازہ ترین' }}{% endif %}{% endblock %}
+{% block title %}{% if request.url.path == '/' or not edition %}{{ super() }}{% else %}شمارہ {{ edition.edition_number }}، {{ edition.publish_date_ist | urdu_date }} — ہفتہ وار اردو اخبار | رنجشِ ہند{% endif %}{% endblock %}
+{% block meta_description %}{% if request.url.path == '/' or not articles %}{{ super() }}{% else %}{{ (articles | map(attribute='headline_urdu') | join('، ')) | truncate(155, False, '…', 0) }}{% endif %}{% endblock %}
 
 {% from "public/_share.html" import share, dated %}
 
@@ -77,7 +78,8 @@
   <div class="front">
     <article class="lead">
       <p class="kicker">{{ cat_names.get(lead.category, lead.category) }}</p>
-      <h2 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a> {{ dated(lead) }}</h2>
+      <h2 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a></h2>
+      {{ dated(lead) }}
       {% if lead.subheadline_urdu %}
       <p class="standfirst">{{ lead.subheadline_urdu }}</p>
       {% endif %}
@@ -100,7 +102,8 @@
       {% for a in articles[1:4] %}
       <article class="story">
         <p class="kicker">{{ cat_names.get(a.category, a.category) }}</p>
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</h3>
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        {{ dated(a) }}
         <p class="story-excerpt">{{ a.body_urdu | truncate(170, False, '…', 0) }}</p>
         <div class="story-foot"><span class="meta">{{ sources(a) }}</span>{{ share(a) }}</div>
       </article>
@@ -136,7 +139,8 @@
     <div class="section-grid">
       {% for a in rest if a.category == c %}
       <article class="story">
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</h3>
+        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
+        {{ dated(a) }}
         <p class="story-excerpt">{{ a.body_urdu | truncate(220, False, '…', 0) }}</p>
         <div class="story-foot"><span class="meta">{{ sources(a) }}</span>{{ share(a) }}</div>
       </article>

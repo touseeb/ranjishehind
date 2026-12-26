@@ -2,7 +2,9 @@
 from __future__ import annotations
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
+from email.utils import format_datetime
+from xml.sax.saxutils import escape
 from pathlib import Path
 from fastapi import APIRouter, Depends, Request, Form, HTTPException, status, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -11,6 +13,7 @@ from sqlalchemy import select, or_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.publishing.pdf_renderer import urdu_date
 from app.publishing.publisher import IST, to_ist
@@ -26,6 +29,7 @@ if not TEMPLATES_DIR.exists():
     TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 STATIC_DIR = TEMPLATES_DIR.parent / "static"
+SITE_URL = settings.SITE_URL.rstrip("/")
 # Changes whenever the CSS or JS changes, so browsers can keep each version for a year
 templates.env.globals["asset_version"] = hashlib.sha256(
     b"".join((STATIC_DIR / f).read_bytes() for f in ("css/styles.css", "js/site.js"))
@@ -33,7 +37,16 @@ templates.env.globals["asset_version"] = hashlib.sha256(
 
 
 templates.env.filters["ist"] = to_ist
-templates.env.filters["urdu_date"] = lambda dt: urdu_date(to_ist(dt))
+templates.env.filters["urdu_date"] = lambda d: urdu_date(to_ist(d) if isinstance(d, datetime) else d)
+templates.env.globals["site_url"] = SITE_URL
+
+
+def iso_ist(dt: datetime) -> str:
+    local = to_ist(dt)
+    return (local if local.tzinfo else IST.localize(local)).isoformat(timespec="seconds")
+
+
+templates.env.filters["iso"] = iso_ist
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -128,10 +141,17 @@ async def view_article(slug: str, request: Request, db: AsyncSession = Depends(g
     )
     claims = list(claims_res.scalars().all())
 
+    more = list((await db.execute(
+        select(PublishedArticle)
+        .where(PublishedArticle.status == "APPROVED", PublishedArticle.id != article.id)
+        .order_by(desc(PublishedArticle.published_at_ist))
+        .limit(4)
+    )).scalars())
+
     return templates.TemplateResponse(
         request=request,
         name="public/article.html",
-        context={"article": article, "claims": claims},
+        context={"article": article, "claims": claims, "more": more},
     )
 
 
@@ -190,7 +210,7 @@ async def view_corrections(
         context={
             "corrections": corrections,
             "article_ref": report,
-            "message": "Thank you. Your review request has been sent to the editorial desk." if submitted else None,
+            "message": "Thank you. Your report has been saved." if submitted else None,
         },
     )
 
@@ -215,63 +235,76 @@ async def submit_correction(
     return RedirectResponse(url="/corrections?submitted=true", status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/robots.txt", response_class=Response)
-async def robots_txt(request: Request):
-    """Generate search engine crawler rules."""
-    base_url = str(request.base_url).rstrip("/")
-    content = f"""User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /api/
+@router.get("/about", response_class=HTMLResponse)
+async def about(request: Request):
+    """Who runs the paper and how stories are chosen and written."""
+    return templates.TemplateResponse(request=request, name="public/about.html")
 
-Sitemap: {base_url}/sitemap.xml
-"""
-    return Response(content=content, media_type="text/plain")
+
+@router.get("/robots.txt", response_class=Response)
+async def robots_txt():
+    """Search engine crawler rules."""
+    return Response(f"User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: {SITE_URL}/sitemap.xml\n", media_type="text/plain")
 
 
 @router.get("/sitemap.xml", response_class=Response)
-async def sitemap_xml(request: Request, db: AsyncSession = Depends(get_db)):
-    """Generate dynamic XML sitemap for Google and search crawlers."""
-    base_url = str(request.base_url).rstrip("/")
-    
-    # Fetch published articles
-    res = await db.execute(
-        select(PublishedArticle.slug, PublishedArticle.updated_at_ist)
+async def sitemap_xml(db: AsyncSession = Depends(get_db)):
+    """Every public page, with Google News tags on stories from the last two days (the most Google News accepts)."""
+    articles = (await db.execute(
+        select(PublishedArticle.slug, PublishedArticle.headline_urdu, PublishedArticle.published_at_ist, PublishedArticle.updated_at_ist)
         .where(PublishedArticle.status == "APPROVED")
-        .order_by(desc(PublishedArticle.updated_at_ist))
-        .limit(500)
-    )
-    articles = res.all()
-    
-    # Fetch editions
-    ed_res = await db.execute(
+        .order_by(desc(PublishedArticle.published_at_ist))
+        .limit(45000)  # a sitemap may list 50,000 addresses
+    )).all()
+    editions = (await db.execute(
         select(Edition.edition_number, Edition.publish_date_ist)
         .where(Edition.status == "PUBLISHED")
         .order_by(desc(Edition.edition_number))
-    )
-    editions = ed_res.all()
+    )).all()
 
-    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    def entry(path: str, lastmod: str | None = None, extra: str = "") -> str:
+        return f"<url><loc>{SITE_URL}{path}</loc>{f'<lastmod>{lastmod}</lastmod>' if lastmod else ''}{extra}</url>"
 
-    xml_lines = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        f'  <url><loc>{base_url}/</loc><lastmod>{now_str}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>',
-        f'  <url><loc>{base_url}/archive</loc><lastmod>{now_str}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>',
-        f'  <url><loc>{base_url}/corrections</loc><lastmod>{now_str}</lastmod><changefreq>weekly</changefreq><priority>0.5</priority></url>',
+    fresh_after = (datetime.now(IST) - timedelta(days=2)).isoformat(timespec="seconds")
+    urls = [
+        entry("/", iso_ist(articles[0].published_at_ist) if articles else None),
+        entry("/archive", editions[0].publish_date_ist.isoformat() if editions else None),
+        entry("/corrections"),
+        entry("/about"),
     ]
+    urls += [entry(f"/edition/{number}", day.isoformat()) for number, day in editions]
+    for a in articles:
+        published = iso_ist(a.published_at_ist)
+        news = (
+            "<news:news><news:publication><news:name>Ranjish-e-Hind</news:name><news:language>ur</news:language></news:publication>"
+            f"<news:publication_date>{published}</news:publication_date><news:title>{escape(a.headline_urdu)}</news:title></news:news>"
+        ) if published >= fresh_after else ""
+        urls.append(entry(f"/article/{a.slug}", iso_ist(a.updated_at_ist), news))
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+        ' xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n' + "\n".join(urls) + "\n</urlset>"
+    )
+    return Response(xml, media_type="application/xml")
 
-    for ed_num, pub_date in editions:
-        d_str = pub_date.strftime("%Y-%m-%d") if pub_date else now_str
-        xml_lines.append(
-            f'  <url><loc>{base_url}/edition/{ed_num}</loc><lastmod>{d_str}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>'
-        )
 
-    for slug, updated_at in articles:
-        d_str = updated_at.strftime("%Y-%m-%d") if updated_at else now_str
-        xml_lines.append(
-            f'  <url><loc>{base_url}/article/{slug}</loc><lastmod>{d_str}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>'
-        )
-
-    xml_lines.append('</urlset>')
-    return Response(content="\n".join(xml_lines), media_type="application/xml")
+@router.get("/feed.xml", response_class=Response)
+async def rss_feed(db: AsyncSession = Depends(get_db)):
+    """RSS feed of the latest stories, for news apps and search engines."""
+    articles = (await db.execute(
+        select(PublishedArticle)
+        .where(PublishedArticle.status == "APPROVED")
+        .order_by(desc(PublishedArticle.published_at_ist))
+        .limit(30)
+    )).scalars()
+    items = "\n".join(
+        f"<item><title>{escape(a.headline_urdu)}</title><link>{SITE_URL}/article/{a.slug}</link>"
+        f"<guid>{SITE_URL}/article/{a.slug}</guid><description>{escape(a.subheadline_urdu or a.headline_urdu)}</description>"
+        f"<pubDate>{format_datetime(datetime.fromisoformat(iso_ist(a.published_at_ist)))}</pubDate></item>"
+        for a in articles
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
+        f"<title>رنجشِ ہند</title><link>{SITE_URL}/</link><description>کیرالہ کی خبریں روزانہ اردو میں</description><language>ur</language>"
+        f'<atom:link href="{SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>\n{items}\n</channel></rss>'
+    )
+    return Response(xml, media_type="application/rss+xml")

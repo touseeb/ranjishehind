@@ -12,8 +12,6 @@ from sqlalchemy import select, func
 from app.main import app
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine, Base, normalize_database_url
-from app.core.security import hash_password
-from app.models.user import User
 from app.models.source import Source, RawArticle
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim, FactCheck
@@ -27,6 +25,7 @@ from app.publishing.automation import (
     IST,
     run_weekly_edition_job,
     get_next_scheduled_edition_ist,
+    retry_automation_run,
     get_week_sunday_ist,
 )
 
@@ -411,16 +410,8 @@ async def test_database_failure_does_not_create_falsely_published_edition():
 
 
 @pytest.mark.asyncio
-async def test_admin_monitoring_visibility_and_manual_retry():
+async def test_failed_edition_can_be_retried():
     async with AsyncSessionLocal() as session:
-        user = User(
-            email="monitor@ranjish.org",
-            password_hash=hash_password("monitor-pass-123"),
-            full_name="Chief Editor",
-            role="ADMIN",
-            is_active=True,
-        )
-        session.add(user)
         failed_run = AutomationRun(
             job_type="WEEKLY_EDITION",
             idempotency_key="weekly-edition-2026-12-06",
@@ -439,29 +430,9 @@ async def test_admin_monitoring_visibility_and_manual_retry():
 
         await _seed_week_stories(session, count=12, edition_day=date(2026, 12, 6))
 
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        login_res = await client.post(
-            "/admin/login",
-            data={"email": "monitor@ranjish.org", "password": "monitor-pass-123"},
-            follow_redirects=False,
-        )
-        cookies = {"access_token": login_res.cookies["access_token"]}
-
-        dash = await client.get("/admin", cookies=cookies)
-        assert dash.status_code == 200
-        assert "Automation runs" in dash.text
-        assert "weekly-edition-2026-12-06" in dash.text
-        assert "Simulated transient object storage error" in dash.text
-        assert "Retry" in dash.text
-
-        # Trigger manual retry from admin dashboard
-        retry_res = await client.post(
-            f"/admin/jobs/{run_id}/retry",
-            cookies=cookies,
-            follow_redirects=False,
-        )
-        assert retry_res.status_code == 303
+    async with AsyncSessionLocal() as session:
+        result = await retry_automation_run(session, uuid.UUID(run_id), trigger_source="VERCEL_CRON_RETRY")
+        assert result["status"] == "published"
 
     async with AsyncSessionLocal() as session:
         updated_run = await session.get(AutomationRun, uuid.UUID(run_id))
@@ -534,33 +505,6 @@ async def test_cron_request_exposes_vercel_oidc_token_to_storage(monkeypatch):
             headers={"Authorization": "Bearer cron-secret-oidc", "x-vercel-oidc-token": "per-request-token"},
         )
     assert resp.json()["oidc"] == "per-request-token"
-
-
-@pytest.mark.asyncio
-async def test_publish_now_targets_upcoming_sunday_edition(monkeypatch):
-    from app.core.security import create_access_token
-
-    captured: dict = {}
-
-    async def fake_job(**kwargs):
-        captured.update(kwargs)
-        return {"status": "published"}
-
-    monkeypatch.setattr("app.web.routes_admin.run_weekly_edition_job", fake_job)
-    async with AsyncSessionLocal() as session:
-        session.add(User(email="desk@ranjish.org", password_hash=hash_password("desk-pass-12345"), full_name="Desk", role="ADMIN"))
-        await session.commit()
-
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        client.cookies.set("access_token", create_access_token(subject="desk@ranjish.org", role="ADMIN"))
-        resp = await client.post("/admin/publish-now", follow_redirects=False)
-
-    assert resp.status_code == 303
-    edition_date = captured["publish_date"]
-    today = datetime.now(IST).date()
-    assert edition_date.weekday() == 6 and 0 <= (edition_date - today).days <= 6
-    assert captured["idempotency_key"] == f"weekly-edition-{edition_date.isoformat()}"
 
 
 @pytest.mark.asyncio
