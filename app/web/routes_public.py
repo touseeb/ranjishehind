@@ -1,5 +1,6 @@
 """Public reader web routes for Ranjish-e-Hind."""
 from __future__ import annotations
+import hashlib
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,19 @@ if not TEMPLATES_DIR.exists():
     TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 IST = pytz.timezone("Asia/Kolkata")
+STATIC_DIR = TEMPLATES_DIR.parent / "static"
+# Changes whenever the CSS or JS changes, so browsers can keep each version for a year
+templates.env.globals["asset_version"] = hashlib.sha256(
+    b"".join((STATIC_DIR / f).read_bytes() for f in ("css/styles.css", "js/site.js"))
+).hexdigest()[:10]
+
+
+def to_ist(dt: datetime) -> datetime:
+    """Postgres returns UTC; SQLite returns the stored IST clock time without a zone."""
+    return dt.astimezone(IST) if dt.tzinfo else dt
+
+
+templates.env.filters["ist"] = to_ist
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -49,10 +63,20 @@ async def home_broadsheet(request: Request, db: AsyncSession = Depends(get_db)):
         links = links_res.scalars().all()
         articles = [link.article for link in links if link.article]
 
+    recent = list((await db.execute(
+        select(PublishedArticle)
+        .where(PublishedArticle.category == "KERALA", PublishedArticle.status == "APPROVED")
+        .order_by(desc(PublishedArticle.published_at_ist))
+        .limit(10)
+    )).scalars())
+    latest_day = to_ist(recent[0].published_at_ist).date() if recent else None
+    daily = [a for a in recent if to_ist(a.published_at_ist).date() == latest_day][:4]
+    earlier = [a for a in recent if a not in daily]
+
     return templates.TemplateResponse(
         request=request,
         name="public/index.html",
-        context={"edition": edition, "articles": articles},
+        context={"edition": edition, "articles": articles, "daily": daily, "earlier": earlier},
     )
 
 

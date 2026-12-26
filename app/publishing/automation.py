@@ -283,4 +283,8 @@ async def retry_automation_run(
     if run.job_type == "FEED_POLL":
         return await run_feed_poll_job(session=session, trigger_source=trigger_source)
 
+    if run.job_type == "DAILY_KERALA":
+        from app.publishing.daily import run_daily_kerala_job
+        return await run_daily_kerala_job(session=session, trigger_source=trigger_source)
+
     return {"status": "unsupported_job_type", "job_type": run.job_type}

@@ -77,10 +77,21 @@ app = FastAPI(
     redoc_url="/api/redoc" if settings.DEBUG else None,
 )
 
+PUBLIC_PAGES = {"/", "/archive", "/corrections", "/sitemap.xml", "/robots.txt"}
+
+
 @app.middleware("http")
 async def capture_vercel_oidc_token(request, call_next):
     vercel_oidc_token.set(request.headers.get("x-vercel-oidc-token"))
-    return await call_next(request)
+    response = await call_next(request)
+    if request.method == "GET" and response.status_code == 200:
+        path = request.url.path
+        if path.startswith("/static/") and (request.query_params.get("v") or path.endswith(".woff2")):
+            response.headers["Cache-Control"] = "public, max-age=31536000, s-maxage=31536000, immutable"
+        elif path in PUBLIC_PAGES or path.startswith(("/article/", "/edition/", "/static/")):
+            # Served from Vercel's edge near the reader; refreshed every 5 minutes, never more than about an hour old
+            response.headers["Cache-Control"] = "public, max-age=0, s-maxage=300, stale-while-revalidate=3600"
+    return response
 
 
 # Ensure static directories exist if filesystem is writable

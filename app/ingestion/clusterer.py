@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cluster import StoryCluster, ClusterArticle
-from app.models.source import RawArticle
+from app.models.source import RawArticle, Source
 from loguru import logger
 
 # Deterministic topic dictionaries for rule-based categorization
@@ -179,9 +179,11 @@ async def find_or_create_cluster(
         session.add(link)
         await session.flush()
 
-        # Recompute distinct source count for accurate multi-source diversity tracking
+        # Count outlets, not feeds: The Hindu's national and Kerala feeds are one source, not two
         div_stmt = (
-            select(func.count(func.distinct(RawArticle.source_id)))
+            select(func.count(func.distinct(Source.base_url)))
+            .select_from(RawArticle)
+            .join(Source, Source.id == RawArticle.source_id)
             .join(ClusterArticle, ClusterArticle.raw_article_id == RawArticle.id)
             .where(ClusterArticle.cluster_id == best_cluster.id)
         )

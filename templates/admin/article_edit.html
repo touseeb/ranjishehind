@@ -22,7 +22,7 @@
       <div>
         <label for="category" class="{{ label }}">Category</label>
         <select id="category" name="category" class="{{ field }} h-9">
-          {% for value, name in [('NATIONAL', 'National'), ('ECONOMY', 'Economy'), ('POLITICS', 'Politics'), ('JUDICIARY_LAW', 'Judiciary and law'), ('INTERNATIONAL', 'International'), ('SCIENCE_ENVIRONMENT', 'Science and environment'), ('SPORTS', 'Sports')] %}
+          {% for value, name in [('KERALA', 'Kerala'), ('NATIONAL', 'National'), ('ECONOMY', 'Economy'), ('POLITICS', 'Politics'), ('JUDICIARY_LAW', 'Judiciary and law'), ('INTERNATIONAL', 'International'), ('SCIENCE_ENVIRONMENT', 'Science and environment'), ('SPORTS', 'Sports')] %}
           <option value="{{ value }}" {% if article.category == value %}selected{% endif %}>{{ name }}</option>
           {% endfor %}
         </select>

@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}رنجشِ ہند — Ranjish-e-Hind, a weekly Urdu newspaper{% endblock %}</title>
-  <meta name="description" content="{% block meta_description %}رنجشِ ہند ایک ہفتہ وار اردو اخبار ہے۔ ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
+  <title>{% block title %}رنجشِ ہند — Ranjish-e-Hind, Kerala news in Urdu{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}کیرالہ کی خبریں روزانہ اردو میں، اور ہر اتوار قومی شمارہ۔ ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
   <meta name="robots" content="index, follow">
   <meta property="og:site_name" content="Ranjish-e-Hind (رنجشِ ہند)">
-  <meta property="og:title" content="{% block og_title %}رنجشِ ہند — ہفتہ وار اردو اخبار{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}رنجشِ ہند — کیرالہ کی خبریں اردو میں{% endblock %}">
   <meta property="og:description" content="{% block og_description %}ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
   <meta property="og:type" content="{% block og_type %}website{% endblock %}">
   <meta property="og:locale" content="ur_IN">
-  <meta name="twitter:card" content="summary_large_image">
+  {% block og_url %}{% endblock %}
+  <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="{% block twitter_title %}رنجشِ ہند (Ranjish-e-Hind){% endblock %}">
-  <meta name="twitter:description" content="{% block twitter_description %}A weekly Urdu newspaper. Every story is confirmed by at least two independent outlets.{% endblock %}">
+  <meta name="twitter:description" content="{% block twitter_description %}Kerala news in Urdu every day, and a national edition every Sunday. Every story is confirmed by at least two independent outlets.{% endblock %}">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -21,14 +22,18 @@
     "name": "Ranjish-e-Hind",
     "alternateName": "رنجشِ ہند",
     "url": "https://ranjish-e-hind.vercel.app",
-    "description": "A weekly Urdu newspaper. Every story is confirmed by at least two independent outlets.",
+    "description": "Kerala news in Urdu every day, and a national edition every Sunday. Every story is confirmed by at least two independent outlets.",
     "inLanguage": "ur"
   }
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Noto+Naskh+Arabic:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/styles.css">
+  <link rel="preload" href="/static/fonts/NotoNastaliqUrdu-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/NotoNaskhArabic-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/styles.css?v={{ asset_version }}">
+  {# Latin text only, so it loads without blocking the page #}
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <script src="/static/js/site.js?v={{ asset_version }}" defer></script>
 </head>
 <body>
   {% set path = request.url.path %}
@@ -45,8 +50,8 @@
 
   <div class="masthead wrap">
     <h1 class="masthead-title ur-display"><a href="/">رنجشِ ہند</a></h1>
-    <p class="tagline" lang="en">A weekly Urdu newspaper. Every story is confirmed by at least two independent outlets.</p>
-    {% block folio %}<div class="folio" lang="en"><div class="folio-items">{% block edition_meta %}<span>Published every Sunday at 05:00 IST</span>{% endblock %}</div></div>{% endblock %}
+    <p class="tagline" lang="en">Kerala news in Urdu every day, and a national edition every Sunday. Every story is confirmed by at least two independent outlets.</p>
+    {% block folio %}<div class="folio" lang="en"><div class="folio-items">{% block edition_meta %}<span>Kerala news every morning</span><span>National edition on Sundays</span>{% endblock %}</div></div>{% endblock %}
   </div>
 
   <main class="wrap">
@@ -57,7 +62,7 @@
     <div class="wrap">
       <div>
         <p class="footer-name ur-display">رنجشِ ہند</p>
-        <p lang="en">A weekly Urdu newspaper. A story runs only when at least two independent outlets report the same facts, and every correction is published in the open.</p>
+        <p lang="en">Kerala news in Urdu every day, and a national edition every Sunday. A story runs only when at least two independent outlets report the same facts, and every correction is published in the open.</p>
       </div>
       <div lang="en">
         <h2>Reading</h2>
@@ -68,7 +73,8 @@
       </div>
       <div lang="en">
         <h2>Schedule</h2>
-        <p>A new edition every Sunday at 05:00 IST</p>
+        <p>Kerala stories every morning</p>
+        <p>National edition every Sunday at 05:00 IST</p>
       </div>
       <p class="footer-credit" lang="en">© 2026 Ranjish-e-Hind. Made by Mohammed Touseeb as a student project. Not for commercial use.</p>
     </div>

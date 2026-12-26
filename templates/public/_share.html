@@ -1,0 +1,6 @@
+{% macro share(a) -%}
+<button type="button" class="share" data-share="/article/{{ a.slug }}" data-title="{{ a.headline_urdu }}" aria-label="شیئر کریں: {{ a.headline_urdu }}">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+  <span aria-live="polite">شیئر کریں</span>
+</button>
+{%- endmacro %}

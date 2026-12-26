@@ -141,10 +141,11 @@ async def poll_single_source(
         return 0
 
 
-async def poll_all_active_sources(session: AsyncSession) -> int:
-    """Poll all active news sources in the database."""
-    stmt = select(Source).where(Source.is_active.is_(True))
-    sources = (await session.execute(stmt)).scalars().all()
+async def poll_all_active_sources(session: AsyncSession, sources: list[Source] | None = None) -> int:
+    """Poll the given sources, or every active news source in the database."""
+    if sources is None:
+        stmt = select(Source).where(Source.is_active.is_(True))
+        sources = (await session.execute(stmt)).scalars().all()
     if not sources:
         logger.warning("No active sources found to poll.")
         return 0

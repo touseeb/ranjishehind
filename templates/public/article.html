@@ -1,13 +1,16 @@
 {% extends "base.html" %}
+{% from "public/_share.html" import share %}
 
 {% block title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
 {% block meta_description %}{{ article.english_summary[:160] }}{% endblock %}
 {% block og_title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
-{% block og_description %}{{ article.english_summary[:200] }}{% endblock %}
+{% block og_description %}{{ (article.subheadline_urdu or article.english_summary)[:200] }}{% endblock %}
+{% block og_url %}<meta property="og:url" content="{{ request.base_url }}article/{{ article.slug }}">{% endblock %}
 {% block og_type %}article{% endblock %}
 
 {% block content %}
 {% set cat_names = {
+  'KERALA': 'کیرالہ',
   'NATIONAL': 'قومی امور',
   'POLITICS': 'سیاست و پارلیمان',
   'ECONOMY': 'معیشت و تجارت',
@@ -18,12 +21,13 @@
 } %}
 {% set status_label = {'VERIFIED': 'Verified', 'DISPUTED': 'Disputed', 'UNVERIFIED': 'Single source'} %}
 
+<div class="progress" aria-hidden="true"></div>
 <div class="narrow article">
   <div class="crumbs" lang="en">
     <nav aria-label="Breadcrumb">
       <a href="/">Front Page</a>
       <span aria-hidden="true">/</span>
-      <span>{{ article.published_at_ist.strftime('%-d %B %Y') }}</span>
+      <span>{{ (article.published_at_ist | ist).strftime('%-d %B %Y') }}</span>
     </nav>
     <div class="sizer">
       <span>Text size</span>
@@ -42,8 +46,9 @@
     <p class="article-standfirst">{{ article.subheadline_urdu }}</p>
     {% endif %}
     <div class="byline meta" lang="en">
-      <span>{{ article.published_at_ist.strftime('%A, %-d %B %Y, %H:%M') }} IST</span>
+      <span>{{ (article.published_at_ist | ist).strftime('%A, %-d %B %Y, %H:%M') }} IST</span>
       <span>Confirmed by {{ (article.sources_cited or []) | length }} independent outlets</span>
+      {{ share(article) }}
     </div>
   </header>
 
@@ -59,6 +64,8 @@
   <div class="article-body ur-text" id="article-body">
     {% for p in article.body_urdu.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}
   </div>
+
+  <div class="article-share">{{ share(article) }}</div>
 
   <section class="evidence" lang="en" dir="ltr">
     <h2>How this story was checked</h2>
