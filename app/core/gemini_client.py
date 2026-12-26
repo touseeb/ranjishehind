@@ -9,13 +9,14 @@ import asyncio
 import json
 import time
 from collections import deque
-from typing import Optional
-from google import genai
-from google.genai import errors as genai_errors
+from typing import TYPE_CHECKING, Optional
 from pydantic import BaseModel, Field
 from app.core.config import settings
 from app.editorial.schemas import UrduArticleComposition, EdariyaComposition, GoldfishAuditResult
 from loguru import logger
+
+if TYPE_CHECKING:
+    from google import genai  # imported on first use: it slows every cold start and readers never need it
 
 _client: Optional[genai.Client] = None
 
@@ -27,6 +28,7 @@ def get_gemini_client() -> Optional[genai.Client]:
         return None
     if _client is None:
         try:
+            from google import genai
             _client = genai.Client(api_key=settings.GEMINI_API_KEY)
         except Exception as e:
             logger.error(f"Failed to initialize Google GenAI client: {e}")
@@ -57,6 +59,7 @@ async def _acquire_rate_slot() -> None:
 
 
 def _is_transient(exc: Exception) -> bool:
+    from google.genai import errors as genai_errors
     if isinstance(exc, (asyncio.TimeoutError, genai_errors.ServerError)):
         return True
     return isinstance(exc, genai_errors.ClientError) and exc.code == 429

@@ -127,9 +127,9 @@ async def test_cron_rss_polling_and_multi_source_research_pipeline():
         <title>Central Bank Holds Repo Rate Steady at 6.5 Percent</title>
         <link>https://wire1.test/rbi-repo-65?utm_source=feed</link>
         <description>The Monetary Policy Committee voted to hold the repo rate at 6.5 percent today.</description>
-        <pubDate>Thu, 03 Dec 2026 04:00:00 GMT</pubDate>
+        <pubDate>TODAY 04:00:00 GMT</pubDate>
       </item>
-    </channel></rss>"""
+    </channel></rss>""".replace("TODAY", datetime.now(timezone.utc).strftime("%a, %d %b %Y"))
 
     rss_source_2 = """<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel><title>Wire Two</title>
@@ -137,15 +137,15 @@ async def test_cron_rss_polling_and_multi_source_research_pipeline():
         <title>Repo Rate Held Steady at 6.5 Percent by Central Bank</title>
         <link>https://wire2.test/rbi-holds-65</link>
         <description>Central bank officials confirmed the repo rate remains at 6.5 percent for stability.</description>
-        <pubDate>Thu, 03 Dec 2026 04:10:00 GMT</pubDate>
+        <pubDate>TODAY 04:10:00 GMT</pubDate>
       </item>
       <item>
         <title>Unconfirmed Rumor About Secret Project Without Corroboration</title>
         <link>https://wire2.test/single-source-rumor</link>
         <description>An anonymous post claimed 999 million units were moved overnight.</description>
-        <pubDate>Thu, 03 Dec 2026 04:15:00 GMT</pubDate>
+        <pubDate>TODAY 04:15:00 GMT</pubDate>
       </item>
-    </channel></rss>"""
+    </channel></rss>""".replace("TODAY", datetime.now(timezone.utc).strftime("%a, %d %b %Y"))
 
     async with AsyncSessionLocal() as session:
         s1 = Source(name="Wire One", base_url="https://wire1.test", feed_url="https://wire1.test/rss.xml", is_active=True)
@@ -506,7 +506,7 @@ async def test_admin_monitoring_visibility_and_manual_retry():
 
         dash = await client.get("/admin", cookies=cookies)
         assert dash.status_code == 200
-        assert "Automation &amp; Job Execution Ledger" in dash.text
+        assert "Automation runs" in dash.text
         assert "weekly-edition-2026-12-06" in dash.text
         assert "Simulated transient object storage error" in dash.text
         assert "Retry" in dash.text

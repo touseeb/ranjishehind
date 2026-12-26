@@ -1,5 +1,6 @@
 """Public reader web routes for Ranjish-e-Hind."""
 from __future__ import annotations
+import hashlib
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +15,7 @@ from app.core.database import get_db
 from app.models.edition import Edition, PublishedArticle, EditionStory
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim
-from app.models.subscriber import Subscriber, Correction, CorrectionReport
+from app.models.subscriber import Correction, CorrectionReport
 from loguru import logger
 import pytz
 
@@ -24,6 +25,19 @@ if not TEMPLATES_DIR.exists():
     TEMPLATES_DIR = Path.cwd() / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 IST = pytz.timezone("Asia/Kolkata")
+STATIC_DIR = TEMPLATES_DIR.parent / "static"
+# Changes whenever the CSS or JS changes, so browsers can keep each version for a year
+templates.env.globals["asset_version"] = hashlib.sha256(
+    b"".join((STATIC_DIR / f).read_bytes() for f in ("css/styles.css", "js/site.js"))
+).hexdigest()[:10]
+
+
+def to_ist(dt: datetime) -> datetime:
+    """Postgres returns UTC; SQLite returns the stored IST clock time without a zone."""
+    return dt.astimezone(IST) if dt.tzinfo else dt
+
+
+templates.env.filters["ist"] = to_ist
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -49,10 +63,20 @@ async def home_broadsheet(request: Request, db: AsyncSession = Depends(get_db)):
         links = links_res.scalars().all()
         articles = [link.article for link in links if link.article]
 
+    recent = list((await db.execute(
+        select(PublishedArticle)
+        .where(PublishedArticle.category == "KERALA", PublishedArticle.status == "APPROVED")
+        .order_by(desc(PublishedArticle.published_at_ist))
+        .limit(10)
+    )).scalars())
+    latest_day = to_ist(recent[0].published_at_ist).date() if recent else None
+    daily = [a for a in recent if to_ist(a.published_at_ist).date() == latest_day][:4]
+    earlier = [a for a in recent if a not in daily]
+
     return templates.TemplateResponse(
         request=request,
         name="public/index.html",
-        context={"edition": edition, "articles": articles},
+        context={"edition": edition, "articles": articles, "daily": daily, "earlier": earlier},
     )
 
 
@@ -195,66 +219,6 @@ async def submit_correction(
     return RedirectResponse(url="/corrections?submitted=true", status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/subscribe", response_class=HTMLResponse)
-async def subscribe_page(request: Request):
-    """Subscriber signup page."""
-    return templates.TemplateResponse(request=request, name="public/subscribe.html")
-
-
-@router.post("/subscribe", response_class=HTMLResponse)
-async def handle_subscription(
-    request: Request,
-    email: str | None = Form(None),
-    whatsapp_number: str | None = Form(None),
-    db: AsyncSession = Depends(get_db),
-):
-    """Create or reactivate reader subscription."""
-    if not email and not whatsapp_number:
-        return templates.TemplateResponse(
-            request=request,
-            name="public/subscribe.html",
-            context={"message": "Please provide an email address or WhatsApp number."},
-        )
-
-    # Clean inputs
-    email_clean = email.strip().lower() if email else None
-    phone_clean = whatsapp_number.strip() if whatsapp_number else None
-
-    # Check if subscriber already exists
-    existing = None
-    if email_clean:
-        res = await db.execute(select(Subscriber).where(Subscriber.email == email_clean))
-        existing = res.scalar_one_or_none()
-    if not existing and phone_clean:
-        res = await db.execute(select(Subscriber).where(Subscriber.whatsapp_number == phone_clean))
-        existing = res.scalar_one_or_none()
-
-    if existing:
-        if not existing.is_active:
-            existing.is_active = True
-            # Anyone can submit this form, so a re-subscribed address must be confirmed again by its owner.
-            existing.is_confirmed = False
-            await db.commit()
-        msg = "Your subscription is active! You will receive upcoming editions."
-    else:
-        new_sub = Subscriber(
-            email=email_clean,
-            whatsapp_number=phone_clean,
-            channel="WHATSAPP" if (phone_clean and not email_clean) else "EMAIL",
-            is_confirmed=False,  # confirmation must come from the address owner before any delivery
-            is_active=True,
-        )
-        db.add(new_sub)
-        await db.commit()
-        msg = "Successfully subscribed to Ranjish-e-Hind weekly delivery."
-
-    return templates.TemplateResponse(
-        request=request,
-        name="public/subscribe.html",
-        context={"message": msg},
-    )
-
-
 @router.get("/robots.txt", response_class=Response)
 async def robots_txt(request: Request):
     """Generate search engine crawler rules."""
@@ -299,7 +263,6 @@ async def sitemap_xml(request: Request, db: AsyncSession = Depends(get_db)):
         f'  <url><loc>{base_url}/</loc><lastmod>{now_str}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>',
         f'  <url><loc>{base_url}/archive</loc><lastmod>{now_str}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>',
         f'  <url><loc>{base_url}/corrections</loc><lastmod>{now_str}</lastmod><changefreq>weekly</changefreq><priority>0.5</priority></url>',
-        f'  <url><loc>{base_url}/subscribe</loc><lastmod>{now_str}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>',
     ]
 
     for ed_num, pub_date in editions:

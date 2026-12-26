@@ -2,6 +2,7 @@ import asyncio
 from sqlalchemy import select
 from app.core.database import AsyncSessionLocal, engine, Base
 from app.models.source import Source
+from app.publishing.daily import KERALA_SOURCES
 
 DEFAULT_SOURCES = [
     {
@@ -110,7 +111,7 @@ async def seed_sources():
 
     async with AsyncSessionLocal() as session:
         created_count = 0
-        for item in DEFAULT_SOURCES:
+        for item in DEFAULT_SOURCES + KERALA_SOURCES:
             stmt = select(Source).where(Source.feed_url == item["feed_url"])
             existing = (await session.execute(stmt)).scalar_one_or_none()
             if not existing:

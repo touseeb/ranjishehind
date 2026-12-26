@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.automation import AutomationRun
+from app.publishing.daily import run_daily_kerala_job
 from app.publishing.automation import (
     RUNNING_LOCK_TTL,
     get_week_sunday_ist,
@@ -66,6 +67,17 @@ async def cron_weekly_edition(
     )
     http_status = 500 if result.get("status") == "failed" else 200
     return JSONResponse(content=result, status_code=http_status)
+
+
+@router.api_route("/daily-kerala", methods=["GET", "POST"])
+async def cron_daily_kerala(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Publish today's Kerala stories; the evening call tops up a short or failed morning run."""
+    verify_cron_secret(request)
+    result = await run_daily_kerala_job(session=db)
+    return JSONResponse(content=result, status_code=500 if result["status"] == "failed" else 200)
 
 
 @router.api_route("/poll-feeds", methods=["GET", "POST"])

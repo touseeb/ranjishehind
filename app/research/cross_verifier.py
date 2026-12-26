@@ -69,6 +69,8 @@ def verify_claims_heuristic(
 
             src_id = str(a.source_id) if a.source_id else str(a.id)
             src_name = f"Source-{src_id[:8]}"
+            if a.source:
+                src_id = a.source.base_url  # one outlet's several feeds are one source
 
             # Check if this article covers the same claim topic
             if len(meaningful_overlap) >= 2 or (len(claim_words) > 0 and len(meaningful_overlap) / len(claim_words) >= 0.25):

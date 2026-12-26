@@ -16,6 +16,14 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/daily-kerala",
+      "schedule": "30 0 * * *"
+    },
+    {
+      "path": "/api/cron/daily-kerala",
+      "schedule": "30 12 * * *"
+    },
+    {
       "path": "/api/cron/poll-feeds",
       "schedule": "0 18 * * *"
     },
@@ -25,14 +33,6 @@
     }
   ],
   "routes": [
-    {
-      "src": "/static/(.*)",
-      "dest": "/static/$1"
-    },
-    {
-      "src": "/editions_pdf/(.*)",
-      "dest": "/editions_pdf/$1"
-    },
     {
       "src": "/(.*)",
       "dest": "api/index.py"

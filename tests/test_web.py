@@ -8,7 +8,7 @@ from app.core.database import AsyncSessionLocal, engine, Base
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim
 from app.models.edition import Edition, PublishedArticle, EditionStory
-from app.models.subscriber import CorrectionReport, Subscriber
+from app.models.subscriber import CorrectionReport
 from sqlalchemy import select
 
 
@@ -47,24 +47,6 @@ async def test_corrections_route():
         resp = await client.get("/corrections")
         assert resp.status_code == 200
         assert "تصحیح و درستی" in resp.text
-
-
-@pytest.mark.asyncio
-async def test_subscription_flow():
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # GET subscribe page
-        get_resp = await client.get("/subscribe")
-        assert get_resp.status_code == 200
-        assert "ہفتہ وار اشاعت حاصل کریں" in get_resp.text
-
-        # POST email subscription
-        post_resp = await client.post(
-            "/subscribe",
-            data={"email": "reader@example.com", "whatsapp_number": ""},
-        )
-        assert post_resp.status_code == 200
-        assert "Successfully subscribed" in post_resp.text
 
 
 @pytest.mark.asyncio
@@ -144,7 +126,7 @@ async def test_published_edition_and_article_view():
         assert art_resp.status_code == 200
         assert "پارلیمنٹ میں تاریخی معاشی اصلاحات منظور" in art_resp.text
         assert "Parliament voted with two-thirds majority" in art_resp.text
-        assert "VERIFIED" in art_resp.text
+        assert "Verified" in art_resp.text
 
 
 @pytest.mark.asyncio
@@ -184,7 +166,7 @@ async def test_unapproved_content_is_not_public():
 
 
 @pytest.mark.asyncio
-async def test_correction_report_stored_and_subscription_unconfirmed():
+async def test_correction_report_stored():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         resp = await client.post(
@@ -194,10 +176,7 @@ async def test_correction_report_stored_and_subscription_unconfirmed():
         )
         assert resp.status_code == 200
         assert "sent to the editorial desk" in resp.text
-        await client.post("/subscribe", data={"email": "someone@example.com"})
 
     async with AsyncSessionLocal() as session:
         report = (await session.execute(select(CorrectionReport))).scalar_one()
         assert report.reporter_email == "reader@example.com"
-        sub = (await session.execute(select(Subscriber))).scalar_one()
-        assert sub.is_confirmed is False

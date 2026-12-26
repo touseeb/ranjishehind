@@ -16,7 +16,7 @@ from app.models.source import Source, RawArticle
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim, FactCheck
 from app.models.edition import Edition, PublishedArticle
-from app.models.subscriber import Subscriber, CorrectionReport
+from app.models.subscriber import CorrectionReport
 from app.models.automation import AutomationRun
 from app.web.routes_auth import get_current_admin_user
 from app.publishing.automation import (
@@ -49,7 +49,6 @@ async def admin_dashboard(
     articles_count = await db.scalar(select(func.count(RawArticle.id))) or 0
     clusters_count = await db.scalar(select(func.count(StoryCluster.id))) or 0
     editions_count = await db.scalar(select(func.count(Edition.id))) or 0
-    subscribers_count = await db.scalar(select(func.count(Subscriber.id))) or 0
 
     # Fetch recent clusters
     recent_clusters_res = await db.execute(
@@ -106,7 +105,6 @@ async def admin_dashboard(
                 "articles": articles_count,
                 "clusters": clusters_count,
                 "editions": editions_count,
-                "subscribers": subscribers_count,
             },
             "recent_clusters": recent_clusters,
             "recent_editions": recent_editions,
