@@ -24,6 +24,12 @@
     <p>Ranjish-e-Hind publishes Kerala news in Urdu: up to four stories a day, and every Sunday a PDF of the week's stories.</p>
     <p>A story runs only when at least two separate outlets report it. The sources are The Hindu, Mathrubhumi, Onmanorama, The New Indian Express, The Times of India and The News Minute. Each story lists the outlets that carried it and the claims that were checked.</p>
     <p>The Urdu text is written by AI from those reports, checked automatically, and published without a person reading it first. Mistakes are possible. Please <a href="/corrections">report any you find</a>.</p>
+    <h2 id="photos">Photo credits</h2>
+    <p>The pictures are file photos of Kerala from Wikimedia Commons. They show a story's topic, not the event itself. They were resized and may be cropped.</p>
+    <ul class="credits">
+      {% for p in all_photos %}<li><a href="{{ p.page }}">{{ p.title.rsplit('.', 1)[0] }}</a>, {{ p.author }}, <a href="{{ p.licence_url }}" rel="license">{{ p.licence }}</a></li>
+      {% endfor %}
+    </ul>
     <p>It is a student project by Mohammed Touseeb and is not for commercial use.</p>
   </section>
 </div>

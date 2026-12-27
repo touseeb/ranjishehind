@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% from "public/_share.html" import share, dated %}
+{% from "public/_story.html" import image, credit %}
 
 {% block title %}{{ article.headline_urdu }} — رنجشِ ہند{% endblock %}
 {% block meta_description %}{{ ((article.subheadline_urdu or '') ~ ' ' ~ article.body_urdu.split() | join(' ')) | trim | truncate(155, False, '…', 0) }}{% endblock %}
 {% block og_type %}article{% endblock %}
+{% block og_image %}{% set photo = photos_for([article]).get(article.slug) %}{% if photo %}<meta property="og:image" content="{{ site_url }}{{ photo.large }}">
+  <meta property="og:image:alt" content="فائل فوٹو: {{ photo.caption }}">{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block jsonld %}
 {% set url = site_url ~ "/article/" ~ article.slug %}
 <meta property="article:published_time" content="{{ article.published_at_ist | iso }}">
@@ -31,6 +34,7 @@
 {% endblock %}
 
 {% block content %}
+{% set photo = photos_for([article]).get(article.slug) %}
 {% set cat_names = {
   'KERALA': 'کیرالہ',
   'NATIONAL': 'قومی امور',
@@ -44,7 +48,7 @@
 {% set status_label = {'VERIFIED': 'Verified', 'DISPUTED': 'Disputed', 'UNVERIFIED': 'Single source'} %}
 
 <div class="progress" aria-hidden="true"></div>
-<div class="narrow article">
+<div class="narrow article sheet">
   <div class="crumbs" lang="en">
     <nav aria-label="Breadcrumb">
       <a href="/">Front Page</a>
@@ -63,7 +67,7 @@
 
   <header>
     <p class="kicker">{{ cat_names.get(article.category, article.category) }}</p>
-    <h1 class="article-headline ur-display">{{ article.headline_urdu }}</h1>
+    <h1 class="article-headline ur-display">{{ article.headline_urdu | words }}</h1>
     {{ dated(article) }}
     {% if article.subheadline_urdu %}
     <p class="article-standfirst">{{ article.subheadline_urdu }}</p>
@@ -74,6 +78,13 @@
       {{ share(article) }}
     </div>
   </header>
+
+  {% if photo %}
+  <figure class="figure">
+    <div class="photo">{{ image(photo, '(max-width: 900px) 100vw, 840px', lead=True) }}</div>
+    <figcaption>{{ credit(photo) }}</figcaption>
+  </figure>
+  {% endif %}
 
   {% if article.key_takeaways_urdu %}
   <section class="takeaways" aria-label="اہم نکات">
@@ -135,7 +146,7 @@
     <h2 class="col-title ur-display" id="more-title">مزید خبریں</h2>
     <ul class="earlier">
       {% for a in more %}
-      <li><a class="ur-display" href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a> {{ dated(a) }}</li>
+      <li><a class="ur-display" href="/article/{{ a.slug }}">{{ a.headline_urdu | words }}</a> {{ dated(a) }}</li>
       {% endfor %}
     </ul>
   </section>

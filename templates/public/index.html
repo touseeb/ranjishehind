@@ -3,12 +3,7 @@
 {% block title %}{% if request.url.path == '/' or not edition %}{{ super() }}{% else %}شمارہ {{ edition.edition_number }}، {{ edition.publish_date_ist | urdu_date }} — ہفتہ وار اردو اخبار | رنجشِ ہند{% endif %}{% endblock %}
 {% block meta_description %}{% if request.url.path == '/' or not articles %}{{ super() }}{% else %}{{ (articles | map(attribute='headline_urdu') | join('، ')) | truncate(155, False, '…', 0) }}{% endif %}{% endblock %}
 
-{% from "public/_share.html" import share, dated %}
-
-{% macro sources(a) -%}
-  {%- set n = (a.sources_cited or []) | length -%}
-  <span class="src-count">{{ n }} ذرائع</span>
-{%- endmacro %}
+{% from "public/_story.html" import lead_story, story_card %}
 
 {% block folio %}
 {% if daily %}
@@ -75,75 +70,46 @@
   {% set ns = namespace(cats=[]) %}
   {% for a in rest %}{% if a.category not in ns.cats %}{% set ns.cats = ns.cats + [a.category] %}{% endif %}{% endfor %}
 
-  <div class="front">
-    <article class="lead">
-      <p class="kicker">{{ cat_names.get(lead.category, lead.category) }}</p>
-      <h2 class="lead-headline ur-display"><a href="/article/{{ lead.slug }}">{{ lead.headline_urdu }}</a></h2>
-      {{ dated(lead) }}
-      {% if lead.subheadline_urdu %}
-      <p class="standfirst">{{ lead.subheadline_urdu }}</p>
-      {% endif %}
-      {% if lead.key_takeaways_urdu %}
-      <ul class="takeaways">
-        {% for t in lead.key_takeaways_urdu %}<li>{{ t }}</li>{% endfor %}
-      </ul>
-      {% endif %}
-      <div class="lead-body ur-text">
-        {% for p in (lead.body_urdu | truncate(700, False, '…', 0)).split('\n\n') if p.strip() %}<p>{{ p }}</p>{% endfor %}
-      </div>
-      <a class="more" href="/article/{{ lead.slug }}" lang="en">Continue reading</a>
-      {% if lead.sources_cited %}
-      <p class="confirmed">ذرائع: {% for s in lead.sources_cited %}<b>{{ s }}</b>{{ '، ' if not loop.last }}{% endfor %}</p>
-      {% endif %}
-      <div class="story-foot">{{ share(lead) }}</div>
-    </article>
+  {% set photos = photos_for(articles) %}
+  <div class="sheet">
+    {{ lead_story(lead, photos.get(lead.slug), cat_names.get(lead.category, lead.category)) }}
+    {% if articles[1:4] %}
+    <div class="row">
+      {% for a in articles[1:4] %}{{ story_card(a, photos.get(a.slug), cat_names.get(a.category, a.category)) }}{% endfor %}
+    </div>
+    {% endif %}
+  </div>
 
-    <section aria-label="Focus reports">
-      {% for a in articles[1:4] %}
-      <article class="story">
-        <p class="kicker">{{ cat_names.get(a.category, a.category) }}</p>
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
-        {{ dated(a) }}
-        <p class="story-excerpt">{{ a.body_urdu | truncate(170, False, '…', 0) }}</p>
-        <div class="story-foot"><span class="meta">{{ sources(a) }}</span>{{ share(a) }}</div>
-      </article>
-      {% endfor %}
-    </section>
-
-    <aside>
+  <aside class="sheet edition-note">
+    <div>
       <h2 class="col-title ur-display">{{ 'اس شمارے میں' if (edition.verification_summary or {}).get('compiled_from_daily') else 'اداریہ' }}</h2>
       <div class="editorial">{{ edition.editorial_intro_urdu or '' }}</div>
-      {% if ns.cats | length > 1 %}
-      <nav class="contents" aria-label="Sections">
-        <h2 lang="en">Inside this edition</h2>
-        <ul>
-          {% for c in ns.cats %}
-          <li>
-            <a href="#{{ c | lower }}">{{ cat_names.get(c, c) }}</a>
-            <span class="meta">{{ rest | selectattr('category', 'equalto', c) | list | length }}</span>
-          </li>
-          {% endfor %}
-        </ul>
-      </nav>
-      {% endif %}
-    </aside>
-  </div>
+    </div>
+    {% if ns.cats | length > 1 %}
+    <nav class="contents" aria-label="Sections">
+      <h2 lang="en">Inside this edition</h2>
+      <ul>
+        {% for c in ns.cats %}
+        <li>
+          <a href="#{{ c | lower }}">{{ cat_names.get(c, c) }}</a>
+          <span class="meta">{{ rest | selectattr('category', 'equalto', c) | list | length }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
+  </aside>
 
   <div class="sections">
   {% for c in ns.cats %}
-  <section class="section" id="{{ c | lower }}">
+  <section class="sheet section" id="{{ c | lower }}">
     <header class="section-head">
       <h2 class="ur-display">{{ cat_names.get(c, c) }}</h2>
       <span class="label" lang="en">{{ cat_en.get(c, c) }}</span>
     </header>
     <div class="section-grid">
       {% for a in rest if a.category == c %}
-      <article class="story">
-        <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu }}</a></h3>
-        {{ dated(a) }}
-        <p class="story-excerpt">{{ a.body_urdu | truncate(220, False, '…', 0) }}</p>
-        <div class="story-foot"><span class="meta">{{ sources(a) }}</span>{{ share(a) }}</div>
-      </article>
+      {{ story_card(a, photos.get(a.slug)) }}
       {% endfor %}
     </div>
   </section>

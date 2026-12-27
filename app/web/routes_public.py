@@ -21,7 +21,9 @@ from app.models.edition import Edition, PublishedArticle, EditionStory
 from app.models.cluster import StoryCluster
 from app.models.claim import Claim
 from app.models.subscriber import Correction, CorrectionReport
+from app.web.photos import OTHER, PHOTOS, photos_for
 from loguru import logger
+from markupsafe import Markup
 
 router = APIRouter(tags=["public"])
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
@@ -39,6 +41,10 @@ templates.env.globals["asset_version"] = hashlib.sha256(
 templates.env.filters["ist"] = to_ist
 templates.env.filters["urdu_date"] = lambda d: urdu_date(to_ist(d) if isinstance(d, datetime) else d)
 templates.env.globals["site_url"] = SITE_URL
+# Chrome drops letters when a Nastaliq line breaks between two words this font kerns together, so each word stands alone
+templates.env.filters["words"] = lambda s: Markup(" ").join(Markup('<span class="w">{}</span>').format(w) for w in s.split())
+templates.env.globals["photos_for"] = photos_for
+templates.env.globals["all_photos"] = [*PHOTOS, OTHER]
 
 
 def iso_ist(dt: datetime) -> str:

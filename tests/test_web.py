@@ -120,6 +120,9 @@ async def test_published_edition_and_article_view():
         assert home_resp.status_code == 200
         assert "پارلیمنٹ میں تاریخی معاشی اصلاحات منظور" in home_resp.text
         assert "Edition #1" in home_resp.text
+        # Every share button opens this menu, so it must be on the page with its apps
+        assert 'id="share-menu"' in home_resp.text and f'data-share="/article/{article.slug}"' in home_resp.text
+        assert all(f'data-app="{app_name}"' in home_resp.text for app_name in ("whatsapp", "telegram", "facebook", "x", "email"))
 
         # Article page view
         art_resp = await client.get(f"/article/{article.slug}")

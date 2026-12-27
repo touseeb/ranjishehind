@@ -1,0 +1,47 @@
+{% from "public/_share.html" import share, dated %}
+
+{% macro image(p, sizes, lead=False) -%}
+<img src="{{ p.large }}" srcset="{{ p.small }} 640w, {{ p.large }} 1200w" sizes="{{ sizes }}" width="1200" height="750" alt="{{ p.caption }}" {% if lead %}fetchpriority="high"{% else %}loading="lazy" decoding="async"{% endif %}>
+{%- endmacro %}
+
+{# These photos show the topic, not the event, so each one says it is a file photo and names its photographer #}
+{% macro credit(p) -%}
+فائل فوٹو: {{ p.caption }} <a href="{{ p.page }}" target="_blank" rel="noopener"><bdi>{{ p.author }}</bdi></a> <a href="{{ p.licence_url }}" target="_blank" rel="noopener license"><bdi>{{ p.licence }}</bdi></a>
+{%- endmacro %}
+
+{% macro lead_story(a, photo=None, kicker=None) -%}
+<article class="lead{{ ' has-photo' if photo }}">
+  {% if photo %}
+  <figure class="figure">
+    <a class="photo" href="/article/{{ a.slug }}" tabindex="-1" aria-hidden="true">{{ image(photo, '(max-width: 720px) 100vw, 640px', lead=True) }}</a>
+    <figcaption>{{ credit(photo) }}</figcaption>
+  </figure>
+  {% endif %}
+  <div class="lead-text">
+    {% if kicker %}<p class="kicker">{{ kicker }}</p>{% endif %}
+    <h3 class="lead-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu | words }}</a></h3>
+    {{ dated(a) }}
+    {% if a.subheadline_urdu %}<p class="standfirst">{{ a.subheadline_urdu }}</p>{% endif %}
+    {% if not photo %}
+    <div class="lead-body ur-text">
+      {% for p in (a.body_urdu | truncate(500, False, '…', 0)).split('\n\n') if p.strip() %}<p>{{ p }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    <a class="more" href="/article/{{ a.slug }}" lang="en">Continue reading</a>
+    <div class="story-foot"><span class="meta src-count">{{ (a.sources_cited or []) | length }} ذرائع</span>{{ share(a) }}</div>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro story_card(a, photo=None, kicker=None) -%}
+<article class="story{{ ' has-photo' if photo }}">
+  {% if photo %}<div class="photo">{{ image(photo, '(max-width: 720px) 120px, 360px') }}<span class="photo-tag">فائل فوٹو</span></div>{% endif %}
+  <div class="story-text">
+    {% if kicker %}<p class="kicker">{{ kicker }}</p>{% endif %}
+    <h3 class="story-headline ur-display"><a href="/article/{{ a.slug }}">{{ a.headline_urdu | words }}</a></h3>
+    {{ dated(a) }}
+    <p class="story-excerpt">{{ a.body_urdu | truncate(170, False, '…', 0) }}</p>
+    <div class="story-foot"><span class="meta src-count">{{ (a.sources_cited or []) | length }} ذرائع</span>{{ share(a) }}</div>
+  </div>
+</article>
+{%- endmacro %}

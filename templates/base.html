@@ -7,6 +7,7 @@
   <meta name="description" content="{% block meta_description %}کیرالہ کی خبریں روزانہ اردو میں، اور ہر اتوار ہفتہ وار شمارہ۔ ہر خبر کم از کم دو آزاد ذرائع سے تصدیق کے بعد شائع ہوتی ہے۔{% endblock %}">
   {# Search results pages are not content; everything else may show a large preview image #}
   <meta name="robots" content="{% if request.query_params.get('q') %}noindex, follow{% else %}index, follow, max-image-preview:large{% endif %}">
+  <meta name="theme-color" content="#1f4438">
   <link rel="canonical" href="{{ site_url }}{{ request.url.path }}">
   <link rel="alternate" type="application/rss+xml" title="رنجشِ ہند" href="{{ site_url }}/feed.xml">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/img/icon.png">
@@ -17,10 +18,10 @@
   <meta property="og:type" content="{% block og_type %}website{% endblock %}">
   <meta property="og:url" content="{{ site_url }}{{ request.url.path }}">
   <meta property="og:locale" content="ur_IN">
-  <meta property="og:image" content="{{ site_url }}/static/img/og.png">
+  {% block og_image %}<meta property="og:image" content="{{ site_url }}/static/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="رنجشِ ہند — کیرالہ کی خبریں اردو میں">
+  <meta property="og:image:alt" content="رنجشِ ہند — کیرالہ کی خبریں اردو میں">{% endblock %}
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{{ {
     "@context": "https://schema.org",
@@ -61,13 +62,13 @@
     </div>
   </header>
 
-  <div class="masthead wrap">
+  <div class="masthead"><div class="wrap">
     {# The page's own headline is its h1; the masthead is one only where there is no other #}
     {% set masthead = 'h1' if path == '/' or path.startswith('/edition') else 'p' %}
     <{{ masthead }} class="masthead-title ur-display"><a href="/">رنجشِ ہند</a></{{ masthead }}>
     <p class="tagline" lang="en">Kerala news in Urdu every day, and a weekly PDF edition every Sunday. Every story is confirmed by at least two independent outlets.</p>
     {% block folio %}<div class="folio" lang="en"><div class="folio-items">{% block edition_meta %}<span>Kerala news every morning</span><span>Weekly PDF edition on Sundays</span>{% endblock %}</div></div>{% endblock %}
-  </div>
+  </div></div>
 
   <main class="wrap">
     {% block content %}{% endblock %}
@@ -95,5 +96,7 @@
       <p class="footer-credit" lang="en">© 2026 Ranjish-e-Hind. Made by Mohammed Touseeb as a student project. Not for commercial use.</p>
     </div>
   </footer>
+
+  {% include "public/_share_menu.html" %}
 </body>
 </html>
