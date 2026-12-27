@@ -91,6 +91,20 @@ async def test_daily_desk_publishes_four_corroborated_stories_once(desk):
     assert "immutable" in font.headers["cache-control"]
 
 
+def test_national_story_in_one_kerala_feed_is_not_kerala_news():
+    from types import SimpleNamespace as Row
+    outlets = {"toi-tvm": "toi", "toi-kochi": "toi", "hindu-kerala": "hindu"}
+
+    def check(title, *feeds):
+        return daily._is_kerala_story([Row(title=title, source_id=f) for f in feeds], outlets)
+
+    drought = "Centre raises job guarantee to 175 days in drought-hit areas of five States"
+    assert not check(drought, "toi-tvm", "mint")
+    assert not check(drought, "toi-tvm", "toi-kochi", "mint")  # two feeds, one outlet
+    assert check("Four youths drown in Bhavani river at Attappadi", "toi-tvm", "hindu-kerala")
+    assert check("Keralam Maritime Board opens minor ports", "hindu-kerala", "ht")
+
+
 async def test_flagged_story_waits_for_an_editor_and_is_replaced(desk, monkeypatch):
     from app.editorial.schemas import GoldfishAuditResult
 

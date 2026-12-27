@@ -31,6 +31,10 @@ RUN_LOCK = timedelta(minutes=15)
 # Lottery results are not news. Sexual-offence stories need an editor: Indian law bars identifying the victims.
 _SKIP_RE = re.compile(r"\b(lottery|horoscope|gold (rate|price)|pocso|rape[ds]?|rapist|sexual\w*|molest\w*)\b", re.IGNORECASE)
 
+_KERALA_RE = re.compile(
+    r"\b(Kerala|Thiruvananthapuram|Kollam|Pathanamthitta|Alappuzha|Kottayam|Idukki|Ernakulam|Kochi|Thrissur|Palakkad"
+    r"|Malappuram|Kozhikode|Wayanad|Kannur|Kasaragod|Sabarimala)", re.IGNORECASE)
+
 KERALA_SOURCES = [
     {"name": name, "base_url": base, "feed_url": feed, "tier": "TIER_3_REGIONAL", "trust_weight": 1.20, "feed_type": "RSS"}
     for name, base, feed in (
@@ -55,6 +59,12 @@ async def _active_kerala_sources(session: AsyncSession) -> list[Source]:
             session.add(known[item["feed_url"]])
     await session.commit()
     return [s for s in known.values() if s.is_active]
+
+
+def _is_kerala_story(articles, kerala_outlets: dict) -> bool:
+    """Kerala feeds also run national news, so one of them is not proof: two must carry it, or a headline must name a Kerala place."""
+    outlets = {kerala_outlets[a.source_id] for a in articles if a.source_id in kerala_outlets}
+    return len(outlets) >= 2 or any(_KERALA_RE.search(a.title) for a in articles)
 
 
 async def publish_daily_kerala(session: AsyncSession, run: AutomationRun | None = None) -> dict:
@@ -96,12 +106,19 @@ async def publish_daily_kerala(session: AsyncSession, run: AutomationRun | None 
     )).scalars())
     # Check every outlet's wording: one may mention the POCSO case that another's headline leaves out
     wording = await session.execute(
-        select(ClusterArticle.cluster_id, RawArticle.title, RawArticle.content_clean)
+        select(ClusterArticle.cluster_id, RawArticle.title, RawArticle.content_clean, RawArticle.source_id)
         .join(RawArticle, RawArticle.id == ClusterArticle.raw_article_id)
         .where(ClusterArticle.cluster_id.in_([c.id for c in clusters]))
     )
-    skipped = {cid for cid, title, text in wording if _SKIP_RE.search(f"{title} {text}")}
-    clusters = [c for c in clusters if c.id not in skipped]
+    articles = {c.id: [] for c in clusters}
+    for row in wording:
+        articles[row.cluster_id].append(row)
+    kerala_outlets = {s.id: s.base_url for s in sources}
+    clusters = [
+        c for c in clusters
+        if _is_kerala_story(articles[c.id], kerala_outlets)
+        and not any(_SKIP_RE.search(f"{a.title} {a.content_clean}") for a in articles[c.id])
+    ]
     research = await research_and_verify_clusters(session, clusters)
     ranked = sorted(
         research.eligible_clusters,
